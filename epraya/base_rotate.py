@@ -657,7 +657,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
        :alt: Plot of the Spectre function
        :align: center
     '''
-    iwas,jwas,kwas,weight,hulk=Delaunay(Expe)
+    iwas,jwas,kwas,weight,hulk=Delaunay(Expe,Ham=Hamer)
     Ham=deepcopy(Hamer)
     Exp=deepcopy(Expe)
     #For powder samples using the method of the Delaunay triangles
@@ -747,17 +747,18 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         mtrans=max([len(res[0]) for res in partresult])
     allres=np.zeros((nodes,mtrans),dtype=np.float64)
     allint=np.zeros((nodes,mtrans),dtype=np.float64)
+	labels=np.full((nodes,mtrans),np.iinfo(np.int64).max,dtype=np.int64)
     ntrans=np.zeros(nodes,dtype=np.int32)
-    for ide,(Bv,Iv) in enumerate(partresult):
+    for ide,(Bv,Iv,Lv) in enumerate(partresult):
         na=len(Bv)
-        ntrans[ide]=na
         if na>0:
             allres[ide,:na]=Bv
             allint[ide,:na]=Iv
+            labels[ide,:na]=Lv
     sketch=np.zeros(Exp.Points)
     Bmin=Exp.Frange[0]
     dB=(Exp.Frange[1]-Exp.Frange[0])/(Exp.Points-1)
-    Caltriangle(sketch,Bmin,dB,allres,allint,ntrans,hulk,weight)
+    Caltriangle(sketch,Bmin,dB,allres,allint,labels,hulk,weight)
     #Convolution of the function to create the derivated spectrum
     espectotal=Voigtconv(sketch,dB,Ham.Hpp)
     if is_notebook():
