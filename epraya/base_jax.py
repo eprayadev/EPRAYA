@@ -1462,6 +1462,8 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
         List of the intensity of the spectrum, evaluated in the resonant fields.
     ntrans : jax.np.array
         Zero dimensional array with the number of possible transitions related to the resonant fields.
+	labels : jxn.array
+        Identity of each resonance: pair of levels, number of resonances of the pair and position among them. The empty places have the maximum integer.
     '''
     iidx,jidx=jxn.triu_indices(dim,k=1)
     npairs=iidx.shape[0]
@@ -1479,13 +1481,13 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
     ntrans=jxn.sum(cross).astype(jxn.float64)
     #Scores for transition possibility
     Ktra=min(ktra or (2500 if hifi else 1000),cross.size)
-    scores=jxn.where(cross.reshape(-1),1.0,-1.0)
+    scores=jxn.where(cross.T.reshape(-1),1.0,-1.0)
     topv,idx=jx.lax.top_k(scores,Ktra)
     idx=jx.lax.stop_gradient(idx)
     valid=topv>0.0
     #Calculates intensity in just the crossings
-    fieldrange=idx//npairs     
-    pair=idx%npairs 
+    fieldrange=idx%cross.shape[0]
+    pair=idx//cross.shape[0] 
     ii,jj=iidx[pair],jidx[pair]
     tk=t[fieldrange,pair]
     rk=res[fieldrange,pair]
@@ -1536,7 +1538,12 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
     eintensy=prob*gema*boltzm
     ffres=jxn.where(valid,rk,0.0)
     ffint=jxn.where(valid,eintensy,0.0)
-    return ffres,ffint,ntrans
+    #Identity of each resonance: pair of levels, number of resonances of the pair and position among them
+    count=jxn.sum(cross,axis=0)[pair]
+    place=(jxn.cumsum(cross,axis=0)-1)[fieldrange,pair]
+    labels=((ii*dim+jj).astype(jxn.int64)*1000+count)*1000+place
+    labels=jx.lax.stop_gradient(jxn.where(valid,labels,jxn.iinfo(jxn.int64).max))
+    return ffres,ffint,ntrans,labels
 
 def Meshtriangle():
     '''
@@ -1569,7 +1576,7 @@ def Meshtriangle():
 
 @partial(jx.jit, static_argnames=['points'])
 #@jx.checkpoint
-def JCaltriangle(Bmin,dB,allres,allint,transi,hulk,weight,points):
+def JCaltriangle(Bmin,dB,allres,allint,labels,hulk,weight,points):
     '''
     Creates a sketch spectrum using a barycentral mesh of triangles to calculate the contribution of the resonant fields and their intensities in the final spectrum. The result of this process is later convolute to generate the corrected EPR spectrum. Using the JAX framework, calculates multiple points at the same time with the function lax_scan and the Takeonetriangle wrap function.
     
@@ -1584,8 +1591,8 @@ def JCaltriangle(Bmin,dB,allres,allint,transi,hulk,weight,points):
         List of the resonant fields of the system.
     allint : jax.np.array
         List of the intensity of the spectrum, evaluated in the resonant fields.
-    transi : jax.np.array
-        List of the possible transitions between the energy levels, related to the resonant fields.
+    labels : jxn.array
+        Identity of each resonant field, with the shape of allres and in increasing order in each row: pair of levels, number of resonances of the pair and position among them. The empty places have the maximum integer.
     hulk : jax.np.arraynp.array
         Smaller convex poligon tha contains all the points require for the simulation.
     weight : jax.np.arraynp.array
@@ -1600,8 +1607,13 @@ def JCaltriangle(Bmin,dB,allres,allint,transi,hulk,weight,points):
     '''
     def Takeonetriangle(trindex,valid):
         i1,i2,i3=trindex[0],trindex[1],trindex[2]
-        B1,B2,B3=allres[i1],allres[i2],allres[i3]
-        I1,I2,I3=allint[i1],allint[i2],allint[i3]
+        #Same resonance in the three vertices. One that is lost in a vertex doesn't affect the others
+        lab=labels[i1]
+        c2=jxn.minimum(jxn.searchsorted(labels[i2],lab),lab.shape[0]-1)
+        c3=jxn.minimum(jxn.searchsorted(labels[i3],lab),lab.shape[0]-1)
+        same=(lab<jxn.iinfo(jxn.int64).max)&(labels[i2][c2]==lab)&(labels[i3][c3]==lab)&valid
+        B1,B2,B3=allres[i1],allres[i2][c2],allres[i3][c3]
+        I1,I2,I3=[jxn.where(same,I,0.0) for I in (allint[i1],allint[i2][c2],allint[i3][c3])]
         weig=(weight[i1]+weight[i2]+weight[i3])/3.0
         pointweg=weig/tpoints
         Bin=ww1*B1+ww2*B2+ww3*B3
@@ -1624,9 +1636,7 @@ def JCaltriangle(Bmin,dB,allres,allint,transi,hulk,weight,points):
         sketch1=jxn.zeros(points)
         sketch1=sketch1.at[vecl].add(Ilef)
         sketch1=sketch1.at[vecr].add(Irig)
-        n1,n2,n3=transi[i1],transi[i2],transi[i3]
-        taketrian=(n1==n2)&(n2==n3)&(n1>0)&valid
-        return jxn.where(taketrian,sketch1,jxn.zeros_like(sketch1))
+        return sketch1
     csize=200
     nreal=hulk.shape[0]
     pad=(csize-(nreal%csize))%csize
