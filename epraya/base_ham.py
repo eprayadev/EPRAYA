@@ -524,11 +524,11 @@ class Mulexco:
 
     Mexp: List[Eco]=dcfield(default_factory=list)
     def _parse_attr(self,name):
-        match=re.match(r"^(Freq|Points|Temperature|Fdirection|Frange|Sampleframe|Molframe|gframe|Aframe|Dframe|)(\d*)$",name)
+        match=re.match(r"^(Freq|Points|Temperature|Fdirection|Mwdirection|Frange|Sampleframe|Molframe|gframe|Aframe|Dframe|Qframe)(\d*)$",name)
         if match:
             attr=match.group(1)
             numstr=match.group(2)
-            idx=(int(num_str)-1) if numstr else 0
+            idx=(int(numstr)-1) if numstr else 0
             return "single",attr,idx
         return None,None,None
 
@@ -1293,9 +1293,9 @@ def StevensO(ssx,ssy,ssz,s,Ham,dim):
     if np.any(np.asarray(Ham.Bk2)):
         B22,B21,B20,Bq21,Bq22=Ham.Bk2
     else:
-        B20,B22=3*Ham.D[2,2]/2,(Ham.D[0,0]-Ham.D[1,1])/2
-        B21=Ham.D[0,2]
-        Bq21=Ham.D[1,2]
+        B20,B22=Ham.D[2,2]/2,(Ham.D[0,0]-Ham.D[1,1])/2
+        B21=2*Ham.D[0,2]
+        Bq21=2*Ham.D[1,2]
         Bq22=Ham.D[0,1]
     B44,B43,B42,B41,B40,Bq41,Bq42,Bq43,Bq44=Ham.Bk4
     B66,B65,B64,B63,B62,B61,B60,Bq61,Bq62,Bq63,Bq64,Bq65,Bq66=Ham.Bk6
@@ -1329,11 +1329,11 @@ def StevensO(ssx,ssy,ssz,s,Ham,dim):
         for ris in range(0,len(k)):
             if (k[ris])==2:
                 #q=0
-                temp=B20*(3*ssz2-xs*eye)/3
+                temp=B20*(3*ssz2-xs*eye)
                 #q=1
-                temp+=B21*(ssx@ssz+ssz@ssx)
+                temp+=B21*(ssx@ssz+ssz@ssx)/2
                 #q=-1
-                temp+=Bq21*(ssy@ssz+ssz@ssy)
+                temp+=Bq21*(ssy@ssz+ssz@ssy)/2
                 #q=2
                 temp+=B22*0.5*(sxminus2+sxsum2)
                 #q=-2
@@ -1400,11 +1400,13 @@ def Stevensrot(sx,sy,sz,s,Ham,dim,Exp):
     H2.Bk6=[0]*13
     H2.Bk2=[0]*5
     H46=deepcopy(Ham)
-    H46.D=np.zeros((3,3))     
+    H46.D=np.zeros((3,3))
+    if np.any(np.asarray(Ham.Bk2)):                     # Bk2 takes precedence over D
+        H2.D=np.zeros((3,3))     
     h2=StevensO(sx,sy,sz,s,H2,dim)
     h46=StevensO(sx,sy,sz,s,H46,dim)
     M=Rotationmat(Exp)
-    if s>=2 and not np.allclose(M,np.eye(3)):
+    if s>=1 and not np.allclose(M,np.eye(3)):
         rv=Rotation.from_matrix(M).as_rotvec()
         Us=expm(-1j*(rv[0]*sx+rv[1]*sy+rv[2]*sz))
         U=np.kron(Us,np.eye(dim//Us.shape[0]))          # acts only on the electron spin
