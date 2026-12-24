@@ -1715,7 +1715,7 @@ def JPowder(Hamer,Expe,Nucl='None',M=70,graph=True,ktra=None,ndev=None):
        :align: center
     
     '''
-    iwas,jwas,kwas,weight,hulk=Delaunay(Expe,M)
+    iwas,jwas,kwas,weight,hulk=Delaunay(Expe,M,Hamer)
     iwas,jwas,kwas,weight,hulk=jxn.array(iwas),jxn.array(jwas),jxn.array(kwas),jxn.array(weight),jxn.array(hulk)
     Blist,epc=JCalpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk,Nucl,ktra=ktra,ndev=ndev)
     if graph:
@@ -1856,8 +1856,8 @@ def JCalpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk,Nucl='None',hifi=False,ktra
     Bmin=Exp.Frange[0]
     ndev=jx.local_device_count() if ndev is None else int(ndev)
     P=dict(B=Blist1,h1=h1,hx=hzex,hy=hzey,hz=hzez,isx=isx,isy=isy,isz=isz,Freq=jxn.asarray(Exp.Freq,float),Temp=jxn.asarray(Exp.Temperature,float),Hpp=Ham.Hpp)
-    allres,allint,ntrans,K=Jorientblocks(P,iwas,jwas,kwas,dim,hifi,ktra,ndev)
-    sketch=JCaltriangle(Bmin,dB,allres,allint,ntrans,hulk,weight,Exp.Points)
+    allres,allint,ntrans,labels,K=Jorientblocks(P,iwas,jwas,kwas,dim,hifi,ktra,ndev)
+    sketch=JCaltriangle(Bmin,dB,allres,allint,labels,hulk,weight,Exp.Points)
     espectotal=JVoigtp(sketch,dB,Ham.Hpp)
     Blist2=jxn.linspace(Exp.Frange[0],Exp.Frange[1],Exp.Points)
     if info:
@@ -1885,7 +1885,7 @@ def Jlaxscanp(dim,K,hifi):
 def Jorientblocks(P,iwas,jwas,kwas,dim,hifi=False,ktra=None,ndev=None):
     '''
     Resonant fields and intensities for all the orientations, by blocks of csize orientations.
-    Common to JCalpowder and Jcalmulta. Returns allres, allint, ntrans and the K used.
+    Common to JCalpowder and Jcalmulta. Returns allres, allint, ntrans, labels and the K used.
     '''
     ndev=jx.local_device_count() if ndev is None else int(ndev)
     #Block size: max 32, min 8, for approx 3 GB
@@ -1897,16 +1897,17 @@ def Jorientblocks(P,iwas,jwas,kwas,dim,hifi=False,ktra=None,ndev=None):
     tlen=len(iwas)
     blk=csize*ndev
     plen=(blk-(tlen%blk))%blk
-    bi,bj,bk=[jxn.pad(v,(0,plen)).reshape(ndev,-1,csize) for v in (iwas,jwas,kwas)]
+    #Repeats the last orientation: a null direction gives a null Zeeman term and a NaN gradient
+    bi,bj,bk=[jxn.pad(v,(0,plen),mode='edge').reshape(ndev,-1,csize) for v in (iwas,jwas,kwas)]
     #Condition the process to have a K higher than the number of transitions
     while True:
         if ndev==1:
-            r,i,n=Jlaxscan(P,bi[0],bj[0],bk[0],dim=dim,K=K,hifi=hifi)
+            r,i,n,l=Jlaxscan(P,bi[0],bj[0],bk[0],dim=dim,K=K,hifi=hifi)
         else:
-            r,i,n=Jlaxscanp(dim,K,hifi)(P,bi,bj,bk)
-        r,i,n =r.reshape(-1,r.shape[-1])[:tlen],i.reshape(-1,i.shape[-1])[:tlen],n.reshape(-1)[:tlen]
+            r,i,n,l=Jlaxscanp(dim,K,hifi)(P,bi,bj,bk)
+        r,i,n,l=r.reshape(-1,r.shape[-1])[:tlen],i.reshape(-1,i.shape[-1])[:tlen],n.reshape(-1)[:tlen],l.reshape(-1,l.shape[-1])[:tlen]
         if isinstance(n,jx.core.Tracer) or int(jxn.max(n))<=K:
-            return r,i,n,K
+            return r,i,n,l,K
         K*=2
 
 
@@ -1916,7 +1917,7 @@ def estimatek(P,nx,ny,nz,dim,hifi,csize=16,nsample=256,margin=1.5):
     nmax=0.0
     for s in range(0,len(idx),csize):
         sl=idx[s:s+csize]
-        _,_,nt=makeoneori(P,nx[sl],ny[sl],nz[sl],dim=dim,K=1,hifi=hifi)
+        _,_,nt,_=makeoneori(P,nx[sl],ny[sl],nz[sl],dim=dim,K=1,hifi=hifi)
         nmax=max(nmax,float(jxn.max(nt)))
     return int(np.ceil(nmax*margin))+4
 
@@ -2222,7 +2223,7 @@ def Calresonant(Hamer,Expe,Nucl='None',diagram=False,hifi=False,ktra=None,info=F
     dB=(Exp.Frange[1]-Exp.Frange[0])/(Exp.Points-1)
     Bmin=Exp.Frange[0]
     Elist,Vlist,h2=JPadaptarray(Blist1,h1,hzex,hzey,hzez,nx,ny,nz,hifi)
-    resfield,intensy,ntrans=JNresina(Blist1,Elist,Vlist,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,Ham.Hpp,h2,hifi=hifi,ktra=ktra,mw=mdir)
+    resfield,intensy,ntrans,_=JNresina(Blist1,Elist,Vlist,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,Ham.Hpp,h2,hifi=hifi,ktra=ktra,mw=mdir)
     #FFT convolution as in JPowder
     n=Exp.Points
     npad=2*n
@@ -2636,7 +2637,7 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
     Ham2.S,Ham2.g,Ham2.I,Ham2.L,Ham2.A,Ham2.Q,Ham2.D,Ham2.lc,Ham2.Hpp,Ham2.eta=maham.S2,maham.g2,maham.I2,maham.L2,maham.A2,maham.Q2,maham.D2,maham.lc2,maham.Hpp,maham.eta
     Exp1.Freq,Exp1.Points,Exp1.Temperature,Exp1.Fdirection,Exp1.Frange,Exp1.Sampleframe,Exp1.Molframe,Exp1.gframe,Exp1.Aframe,Exp1.Dframe,Exp1.Qframe=Expe.Freq,Expe.Points,Expe.Temperature,Expe.Fdirection,Expe.Frange,Expe.Sampleframe1,Expe.Molframe1,Expe.gframe1,Expe.Aframe1,Expe.Dframe1,Expe.Qframe1
     Exp2.Freq,Exp2.Points,Exp2.Temperature,Exp2.Fdirection,Exp2.Frange,Exp2.Sampleframe,Exp2.Molframe,Exp2.gframe,Exp2.Aframe,Exp2.Dframe,Exp2.Qframe=Expe.Freq,Expe.Points,Expe.Temperature,Expe.Fdirection,Expe.Frange,Expe.Sampleframe2,Expe.Molframe2,Expe.gframe2,Expe.Aframe2,Expe.Dframe2,Expe.Qframe2
-    iwas,jwas,kwas,weight,hulk=Delaunay(Exp1,M)
+    iwas,jwas,kwas,weight,hulk=Delaunay([Exp1,Exp2],M,[Ham1,Ham2])
     iwas,jwas,kwas,weight,hulk=jxn.array(iwas),jxn.array(jwas),jxn.array(kwas),jxn.array(weight),jxn.array(hulk)
     if np.allclose(maham.X1_2,0.0) and np.allclose(maham.A1_2,0.0) and np.allclose(maham.A2_1,0.0):
         fielde,specs1=JCalpowder(Ham1,Exp1,iwas,jwas,kwas,weight,hulk,Nucl1,hifi=hifi,ktra=ktra,ndev=ndev)
@@ -2678,17 +2679,28 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
         hzex+=jxn.kron(hzex1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzex2)
         hzey+=jxn.kron(hzey1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzey2)
         hzez+=jxn.kron(hzez1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzez2)
+		#Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
+        uno,dos=jxn.eye(dim1,dtype=complex),jxn.eye(dim2,dtype=complex)
+        def Injt(ope,ds,di,centro):
+            ope=jxn.kron(jxn.kron(jxn.eye(ds,dtype=complex),ope),jxn.eye(di,dtype=complex))
+            return jxn.kron(ope,dos) if centro==1 else jxn.kron(uno,ope)
+        ds1,ds2=int(2*Ham1.S+1),int(2*Ham2.S+1)
+        Sj1=[Injt(o,1,dim1//ds1,1) for o in (sx1,sy1,sz1)]
+        Sj2=[Injt(o,1,dim2//ds2,2) for o in (sx2,sy2,sz2)]
+        Ij1=[Injt(o,ds1,dim1//ds1//int(2*Ham1.I+1),1) for o in (ix1,iy1,iz1)]
+        Ij2=[Injt(o,ds2,dim2//ds2//int(2*Ham2.I+1),2) for o in (ix2,iy2,iz2)]
+        def Bilin(P1,T12,P2):
+            return sum(T12[a,b]*(P1[a]@P2[b]) for a in range(3) for b in range(3))
         if Ham1.S>=1:
-            h1=h1+JStevensrot(sx1,sy1,sz1,Ham1.S,Ham1,dim,Exp1)
+            h1=h1+jxn.kron(JStevensrot(sx1,sy1,sz1,Ham1.S,Ham1,dim1,Exp1),dos)
         if Ham2.S>=1:
-            h1=h1+JStevensrot(sx2,sy2,sz2,Ham2.S,Ham2,dim,Exp2)
+            h1=h1+jxn.kron(uno,JStevensrot(sx2,sy2,sz2,Ham2.S,Ham2,dim2,Exp2))
         if Ham1.L!=0:
             h1=h1+JLorbit(sx1,sy1,sz1,Ham1.lc,dim,Ham1.L)
         if Ham2.L!=0:
             h1=h1+JLorbit(sx2,sy2,sz2,Ham2.lc,dim,Ham2.L)
         if Ham1.I!=0:
-            h1=h1+JHfi(sx1,sy1,sz1,ix1,iy1,iz1,Ham1.A,dim)
-            h1=h1+JQii(ix1,iy1,iz1,Ham1.Q,dim)
+            h1=h1+Bilin(Sj1,Ham1.A,Ij1)+Bilin(Ij1,Ham1.Q,Ij1)
             gnk=gnfactor(Nucl1)
             nhzex=jxn.asarray(betan*JNhze(Ham1.I,ix1,iy1,iz1,dim1,gnk,[1,0,0]),dtype=complex)
             nhzey=jxn.asarray(betan*JNhze(Ham1.I,ix1,iy1,iz1,dim1,gnk,[0,1,0]),dtype=complex)
@@ -2697,8 +2709,7 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
             hzey-=jxn.kron(nhzey,jxn.eye(dim2,dtype=complex))
             hzez-=jxn.kron(nhzez,jxn.eye(dim2,dtype=complex))
         if Ham2.I!=0:
-            h1=h1+JHfi(sx2,sy2,sz2,ix2,iy2,iz2,Ham2.A,dim)
-            h1=h1+JQii(ix2,iy2,iz2,Ham2.Q,dim)
+            h1=h1+Bilin(Sj2,Ham2.A,Ij2)+Bilin(Ij2,Ham2.Q,Ij2)
             gnk=gnfactor(Nucl2)
             nhzex=jxn.asarray(betan*JNhze(Ham2.I,ix2,iy2,iz2,dim2,gnk,[1,0,0]),dtype=complex)
             nhzey=jxn.asarray(betan*JNhze(Ham2.I,ix2,iy2,iz2,dim2,gnk,[0,1,0]),dtype=complex)
@@ -2706,18 +2717,18 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
             hzex-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzex)
             hzey-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzey)
             hzez-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzez)
-        if jxn.any(maham.A1_2):
+        if np.any(maham.A1_2):
             Aref=jxn.asarray(maham.A1_2)/1000.0
             Aref=Aref*jxn.eye(3)
-            h1+=JHfi(sx1,sy1,sz1,ix2,iy2,iz2,Aref,dim)
-        if jxn.any(maham.A2_1):
+            h1+=Bilin(Sj1,Aref,Ij2)
+        if np.any(maham.A2_1):
             Aref=jxn.asarray(maham.A2_1)/1000.0
             Aref=Aref*jxn.eye(3)
-            h1+=JHfi(sx2,sy2,sz2,ix1,iy1,iz1,Aref,dim)
-        if jxn.any(maham.X1_2):
+            h1+=Bilin(Sj2,Aref,Ij1)
+        if np.any(maham.X1_2):
             Xref=jxn.asarray(maham.X1_2)/1000.0
             Xref=Xref*jxn.eye(3)
-            h1+=JIee(sx1,sy1,sz1,sx2,sy2,sz2,Xref,dim)
+            h1+=Bilin(Sj1,Xref,Sj2)
         h1=jxn.asarray(h1,dtype=complex)
         #For the total magnetic moment of the system
         stodx=np.zeros((dim,dim),dtype='complex')
@@ -2745,8 +2756,8 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
         dB=(Exp1.Frange[1]-Exp1.Frange[0])/(Exp1.Points-1)
         Bmin=Exp1.Frange[0]
         P=dict(B=Blist1,h1=h1,hx=hzex,hy=hzey,hz=hzez,isx=stodx,isy=stody,isz=stodz,Freq=jxn.asarray(Exp1.Freq,float),Temp=jxn.asarray(Exp1.Temperature,float),Hpp=Ham1.Hpp)
-        allres,allint,ntrans,K=Jorientblocks(P,iwas,jwas,kwas,dim,hifi,ktra,ndev)
-        sketch=JCaltriangle(Bmin,dB,allres,allint,ntrans,hulk,weight,Exp1.Points)
+        allres,allint,ntrans,labels,K=Jorientblocks(P,iwas,jwas,kwas,dim,hifi,ktra,ndev)
+        sketch=JCaltriangle(Bmin,dB,allres,allint,labels,hulk,weight,Exp1.Points)
         specs=JVoigtp(sketch,dB,Ham1.Hpp)
         fielde=jxn.linspace(Exp1.Frange[0],Exp1.Frange[1],Exp1.Points)
     return fielde,specs
@@ -2964,16 +2975,28 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
         hzex+=jxn.kron(hzex1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzex2)
         hzey+=jxn.kron(hzey1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzey2)
         hzez+=jxn.kron(hzez1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzez2)
+		#Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
+        uno,dos=jxn.eye(dim1,dtype=complex),jxn.eye(dim2,dtype=complex)
+        def Injt(ope,ds,di,centro):
+            ope=jxn.kron(jxn.kron(jxn.eye(ds,dtype=complex),ope),jxn.eye(di,dtype=complex))
+            return jxn.kron(ope,dos) if centro==1 else jxn.kron(uno,ope)
+        ds1,ds2=int(2*Ham1.S+1),int(2*Ham2.S+1)
+        Sj1=[Injt(o,1,dim1//ds1,1) for o in (sx1,sy1,sz1)]
+        Sj2=[Injt(o,1,dim2//ds2,2) for o in (sx2,sy2,sz2)]
+        Ij1=[Injt(o,ds1,dim1//ds1//int(2*Ham1.I+1),1) for o in (ix1,iy1,iz1)]
+        Ij2=[Injt(o,ds2,dim2//ds2//int(2*Ham2.I+1),2) for o in (ix2,iy2,iz2)]
+        def Bilin(P1,T12,P2):
+            return sum(T12[a,b]*(P1[a]@P2[b]) for a in range(3) for b in range(3))
         if Ham1.S>=1:
-            h1=h1+JStevensrot(sx1,sy1,sz1,Ham1.S,Ham1,dim,Exp1)
+            h1=h1+jxn.kron(JStevensrot(sx1,sy1,sz1,Ham1.S,Ham1,dim1,Exp1),dos)
         if Ham2.S>=1:
-            h1=h1+JStevensrot(sx2,sy2,sz2,Ham2.S,Ham2,dim,Exp2)
+            h1=h1+jxn.kron(uno,JStevensrot(sx2,sy2,sz2,Ham2.S,Ham2,dim2,Exp2))
         if Ham1.L!=0:
             h1=h1+JLorbit(sx1,sy1,sz1,Ham1.lc,dim,Ham1.L)
         if Ham2.L!=0:
             h1=h1+JLorbit(sx2,sy2,sz2,Ham2.lc,dim,Ham2.L)
         if Ham1.I!=0:
-            h1=h1+JHfi(sx1,sy1,sz1,ix1,iy1,iz1,Ham1.A,dim)
+            h1=h1+Bilin(Sj1,Ham1.A,Ij1)+Bilin(Ij1,Ham1.Q,Ij1)
             h1=h1+JQii(ix1,iy1,iz1,Ham1.Q,dim)
             gnk=gnfactor(Nucl1)
             nhzex=jxn.asarray(betan*JNhze(Ham1.I,ix1,iy1,iz1,dim1,gnk,[1,0,0]),dtype=complex)
@@ -2983,7 +3006,7 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
             hzey-=jxn.kron(nhzey,jxn.eye(dim2,dtype=complex))
             hzez-=jxn.kron(nhzez,jxn.eye(dim2,dtype=complex))
         if Ham2.I!=0:
-            h1=h1+JHfi(sx2,sy2,sz2,ix2,iy2,iz2,Ham2.A,dim)
+            h1=h1+Bilin(Sj2,Ham2.A,Ij2)+Bilin(Ij2,Ham2.Q,Ij2)
             h1=h1+JQii(ix2,iy2,iz2,Ham2.Q,dim)
             gnk=gnfactor(Nucl2)
             nhzex=jxn.asarray(betan*JNhze(Ham2.I,ix2,iy2,iz2,dim2,gnk,[1,0,0]),dtype=complex)
@@ -2992,18 +3015,18 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
             hzex-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzex)
             hzey-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzey)
             hzez-=jxn.kron(jxn.eye(dim1,dtype=complex),nhzez)
-        if jxn.any(maham.A1_2):
+        if np.any(maham.A1_2):
             Aref=jxn.asarray(maham.A1_2)/1000.0
             Aref=Aref*jxn.eye(3)
-            h1+=JHfi(sx1,sy1,sz1,ix2,iy2,iz2,Aref,dim)
-        if jxn.any(maham.A2_1):
+            h1+=Bilin(Sj1,Aref,Ij2)
+        if np.any(maham.A2_1):
             Aref=jxn.asarray(maham.A2_1)/1000.0
             Aref=Aref*jxn.eye(3)
-            h1+=JHfi(sx2,sy2,sz2,ix1,iy1,iz1,Aref,dim)
-        if jxn.any(maham.X1_2):
+            h1+=Bilin(Sj2,Aref,Ij1)
+        if np.any(maham.X1_2):
             Xref=jxn.asarray(maham.X1_2)/1000.0
             Xref=Xref*jxn.eye(3)
-            h1+=JIee(sx1,sy1,sz1,sx2,sy2,sz2,Xref,dim)
+            h1+=Bilin(Sj1,Xref,Sj2)
         h1=jxn.asarray(h1,dtype=complex)
         #For the total magnetic moment of the system
         stodx=np.zeros((dim,dim),dtype='complex')
@@ -3030,7 +3053,7 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
         hze=nx*hzex+ny*hzey+nz*hzez
         Blist1=jxn.linspace(frange0,Exp1.Frange[1],500)
         Elist,Vlist,h2=JPadaptarray(Blist1,h1,hzex,hzey,hzez,nx,ny,nz,hifi)
-        resfield,intensy,_=JNresina(Blist1,Elist,Vlist,dim,Exp1.Freq,stodx,stody,stodz,nx,ny,nz,
+        resfield,intensy,_,_=JNresina(Blist1,Elist,Vlist,dim,Exp1.Freq,stodx,stody,stodz,nx,ny,nz,
                                     Exp1.Temperature,Ham1.Hpp,h2,hifi=hifi,mw=mdir)
         fielde=jxn.linspace(Exp1.Frange[0],Exp1.Frange[1],Exp1.Points)
         specs=Jevoigt(resfield,intensy,fielde,Ham1.Hpp)
@@ -3235,12 +3258,12 @@ def Plotbriggs(Blis,expr,espc):
     plt.title('EPR Spectrum')
     plt.show()
     
-def Computejacobian(func,pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=None):
+def Computejacobian(func,pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=None,Nucl='None'):
     pflatj=jxn.array(pflat)
     nparam=len(pflatj)
     @jx.jit
     def Jacolumn(pflat_,tangent_):
-        _,col=jx.jvp(lambda p: func(p,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K),(pflat_,),(tangent_,))
+        _,col=jx.jvp(lambda p: func(p,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K,Nucl=Nucl),(pflat_,),(tangent_,))
         return col
     cols=[]
     for i in range(nparam):
@@ -3249,13 +3272,13 @@ def Computejacobian(func,pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hul
         cols.append(np.asarray(col))
     return np.column_stack(cols)
 
-def Residualsjax(pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=None):
+def Residualsjax(pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=None,Nucl='None'):
     pravals=unrav(pflat)
     Hat=Ham.replace(g=pravals.get('g',Ham.g),A=pravals.get('A',Ham.A),D=pravals.get('D',Ham.D),Q=pravals.get('Q',Ham.Q),Hpp=pravals.get('Hpp',Ham.Hpp))
     if mode=='p':
-        _,simul=JCalpowder(Hat,Exp,iwas,jwas,kwas,weight,hulk,hifi=True,ktra=K,ndev=1)
+        _,simul=JCalpowder(Hat,Exp,iwas,jwas,kwas,weight,hulk,Nucl,hifi=True,ktra=K,ndev=1)
     else:
-        _,simul,_,_,_,_,_=Calresonant(Hat,Exp,diagram=False,hifi=True,ktra=K)
+        _,simul,_,_,_,_,_=Calresonant(Hat,Exp,Nucl,diagram=False,hifi=True,ktra=K)
     #Change to L2 norm instead of maximum 
     normi=jxn.maximum(jxn.linalg.norm(simul),1e-8)
     norme=jxn.maximum(jxn.linalg.norm(expr),1e-8)
@@ -3280,17 +3303,17 @@ def Toconsiderset(pravals,Vary,J,residuals,tol=1e-6):
     return fixed|atlo|athi,span
 
 
-def BuildresJax(pravals,Ham,Exp,expr,Vary,mode,method,iwas=None,jwas=None,kwas=None,weight=None,hulk=None,success=True,message='',iterations=None,K=None):
+def BuildresJax(pravals,Ham,Exp,expr,Vary,mode,method,iwas=None,jwas=None,kwas=None,weight=None,hulk=None,success=True,message='',iterations=None,K=None,Nucl='None'):
     from jax.flatten_util import ravel_pytree
     pflat,unrav=ravel_pytree(pravals)
     Hat=Ham.replace(g=pravals.get('g',Ham.g),A=pravals.get('A',Ham.A),D=pravals.get('D',Ham.D),Q=pravals.get('Q',Ham.Q),Hpp=pravals.get('Hpp',Ham.Hpp))
     if mode=='p':
-        Blis,espc=JCalpowder(Hat,Exp,iwas,jwas,kwas,weight,hulk,hifi=True,ktra=K,ndev=1)
+        Blis,espc=JCalpowder(Hat,Exp,iwas,jwas,kwas,weight,hulk,Nucl,hifi=True,ktra=K,ndev=1)
     else:
-        Blis,espc,_,_,_,_,_=Calresonant(Hat,Exp,diagram=False,hifi=True,ktra=K)
+        Blis,espc,_,_,_,_,_=Calresonant(Hat,Exp,Nucl,diagram=False,hifi=True,ktra=K)
 
-    residuals=Residualsjax(pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K)
-    J=Computejacobian(Residualsjax,pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K)
+    residuals=Residualsjax(pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K,Nucl=Nucl)
+    J=Computejacobian(Residualsjax,pflat,unrav,Ham,Exp,expr,mode,iwas,jwas,kwas,weight,hulk,K=K,Nucl=Nucl)
     active,span=Toconsiderset(pravals,Vary,J,residuals)
     free=~active
     n,p=len(residuals),J.shape[1]
@@ -3307,13 +3330,13 @@ def BuildresJax(pravals,Ham,Exp,expr,Vary,mode,method,iwas=None,jwas=None,kwas=N
     errdict=unrav(perr)
     return Fitresult(Ham=Hat,spc=espc,params=np.asarray(pflat),method=method,chi2=chi2,redchi2=redchi2,residuals=np.asarray(residuals),denochi=deno,variance=variance,paramerrors=perr,paramerrorsdict=errdict,success=success,message=message,iterations=iterations),Blis
 
-def Residualsjax2(pflat,unrav,Ham,Exp,expr,mode):
+def Residualsjax2(pflat,unrav,Ham,Exp,expr,mode,Nucl1='None',Nucl2='None',M=70):
     pravals=unrav(pflat)
     Hat=Ham.replace(g1=pravals.get('g1',Ham.g1),g2=pravals.get('g2',Ham.g2),A1=pravals.get('A1',Ham.A1),A2=pravals.get('A2',Ham.A2),D1=pravals.get('D1',Ham.D1),D2=pravals.get('D2',Ham.D2),Q1=pravals.get('Q1',Ham.Q1),Q2=pravals.get('Q2',Ham.Q2),Hpp=pravals.get('Hpp',Ham.Hpp))
     if mode=='p':
-        _,simul=JMulpol(Hat,Exp,graph=False,hifi=True,ktra=1000)
+        _,simul=JMulpol(Hat,Exp,Nucl1,Nucl2,M=M,graph=False,hifi=True,ktra=1000)
     elif mode=='c':
-        _,simul=JMusic(Hat,Exp,graph=False,hifi=True)
+        _,simul=JMusic(Hat,Exp,Nucl1,Nucl2,graph=False,hifi=True)
     #Change to L2 norm instead of maximum 
     normi=jxn.maximum(jxn.linalg.norm(simul),1e-8)
     norme=jxn.maximum(jxn.linalg.norm(expr),1e-8)
@@ -3321,17 +3344,17 @@ def Residualsjax2(pflat,unrav,Ham,Exp,expr,mode):
     snorm=simul/normi
     return snorm-enorm
 
-def BuildresJax2(pravals,Ham,Exp,expr,Vary,mode,method,success=True,message='',iterations=None):
+def BuildresJax2(pravals,Ham,Exp,expr,Vary,mode,method,success=True,message='',iterations=None,Nucl1='None',Nucl2='None',M=70):
     from jax.flatten_util import ravel_pytree
     pflat,unrav=ravel_pytree(pravals)
     Hat=Ham.replace(g1=pravals.get('g1',Ham.g1),g2=pravals.get('g2',Ham.g2),A1=pravals.get('A1',Ham.A1),A2=pravals.get('A2',Ham.A2),D1=pravals.get('D1',Ham.D1),D2=pravals.get('D2',Ham.D2),Q1=pravals.get('Q1',Ham.Q1),Q2=pravals.get('Q2',Ham.Q2),Hpp=pravals.get('Hpp',Ham.Hpp))
     if mode=='p':
-        Blis,espc=JMulpol(Hat,Exp,graph=False,hifi=True,ktra=1000)
+        Blis,espc=JMulpol(Hat,Exp,Nucl1,Nucl2,M=M,graph=False,hifi=True,ktra=1000)
     else:
-        Blis,espc=JMusic(Hat,Exp,graph=False,hifi=True)
+        Blis,espc=JMusic(Hat,Exp,Nucl1,Nucl2,graph=False,hifi=True)
     residuals=Residualsjax2(pflat,unrav,Ham,Exp,expr,mode)
     pj=jxn.array(pflat)
-    jac=jx.jit(lambda p,t: jx.jvp(lambda q: Residualsjax2(q,unrav,Ham,Exp,expr,mode),(p,),(t,))[1])
+    jac=jx.jit(lambda p,t: jx.jvp(lambda q: Residualsjax2(q,unrav,Ham,Exp,expr,mode,Nucl1,Nucl2,M),(p,),(t,))[1])
     J=np.column_stack([np.asarray(jac(pj,jxn.zeros_like(pj).at[i].set(1.0))) for i in range(len(pj))])
     active,span=Toconsiderset(pravals,Vary,J,residuals)
     free=~active
@@ -3367,7 +3390,7 @@ def Jestimatek(SHam,dExp,Vary,param,M,Nucl='None',mode='p',nsamp=8,margin=1.5,se
     cands=[Fromsigtophy(param,SHam,Vary)[0]]
     cands+=[Fromsigtophy(jx.tree.map(lambda x: jx.random.uniform(k,x.shape),param),SHam,Vary)[0] for k in keys]
     if mode=='p':
-        iwas,jwas,kwas,weight,hulk=[jxn.array(a) for a in Delaunay(dExp,M)]
+        iwas,jwas,kwas,weight,hulk=[jxn.array(a) for a in Delaunay(dExp,M,SHam)]
         nm=lambda H: JCalpowder(H,dExp,iwas,jwas,kwas,weight,hulk,Nucl,ktra=1000,ndev=1,info=True)[3]
     else:
         nm=lambda H: Calresonant(H,dExp,Nucl,info=True)[7]
@@ -3502,7 +3525,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
           pass
       iwas,jwas,kwas,weight,hulk=None,None,None,None,None
       if mode=='p':
-          iwas,jwas,kwas,weight,hulk=Delaunay(Exp,M)
+          iwas,jwas,kwas,weight,hulk=Delaunay(Exp,M,Hamer)
           iwas,jwas,kwas,weight,hulk=jxn.array(iwas),jxn.array(jwas),jxn.array(kwas),jxn.array(weight),jxn.array(hulk)
 	  
       SHam=StaticHam()
@@ -3589,10 +3612,12 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
               prev=(param,state)
               param,state,error,gnorm,nmax=updatenext(param,state,expr,K)
 	      #K to low for the fit
-              if float(nmax)>K:                          
+              if float(nmax)>K:                         
                   K=int(np.ceil(float(nmax)*1.5))+4
                   param,state=prev
                   continue
+			  if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
+                  raise FloatingPointError(f'The error or its gradient is not finite at step {step+1}. Check the initial parameters and the ranges in Vary.')
               if error<eps or gnorm<(gtoler)*error:
                   converged=True
                   break
@@ -3620,7 +3645,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       Hat,praval=Fromsigtophy(param,Ham,Vary)
       Showparam(param,Vary)
       fitres,Blis=BuildresJax(praval,Hat,Exp,expr,Vary,mode,method='Adam',iwas=iwas,jwas=jwas,kwas=kwas,weight=weight,hulk=hulk,
-                                success=converged,message='Converged' if converged else 'Maximum iterations reached',iterations=step,K=K)
+                                success=converged,message='Converged' if converged else 'Maximum iterations reached',iterations=step,K=K,Nucl=Nucl)
       
       result['Ham']=fitres.Ham
       result['fit']=fitres
@@ -3717,9 +3742,9 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       def Errorcost2(params,exper):
           Hame,_=Fromsigtophy2(params,SHam,Vary)
           if mode=='p':
-              _,simul=JMulpol(Hame,dExp,graph=False,ktra=1000)
+              _,simul=JMulpol(Hame,dExp,Nucl1,Nucl2,M=M,graph=False,ktra=1000)
           elif mode=='c':
-              _,simul=JMusic(Hame,dExp,graph=False)
+              _,simul=JMusic(Hame,dExp,Nucl1,Nucl2,graph=False)
           #Change to L2 norm instead of maximum 
           normi=jxn.maximum(jxn.linalg.norm(simul),1e-8)
           norme=jxn.maximum(jxn.linalg.norm(exper),1e-8)
@@ -3739,6 +3764,8 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       try:
           while step<(maximal):
               param,state,error,gnorm=updatenext(param,state,expr)
+			  if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
+				  raise FloatingPointError(f'The error or its gradient is not finite at step {step+1}. Check the initial parameters and the ranges in Vary.')
               if error<eps or gnorm<(gtoler)*error:
                   converged=True
                   break
@@ -3753,7 +3780,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
           Hat,praval=Fromsigtophy2(param,Ham,Vary)
           Showparam2(param,Vary)
           fitres,Blis=BuildresJax2(praval,Hat,Exp,expr,Vary,mode,method='Adam',
-                                success=False,message='Interrupted by user',iterations=step)
+                                success=False,message='Interrupted by user',iterations=step,Nucl1=Nucl1,Nucl2=Nucl2,M=M)
           result['Ham']=fitres.Ham
           result['fit']=fitres
           print(f"\nchi2 = {fitres.chi2:.5e} | chi2 residual = {fitres.redchi2:.5e}")
@@ -3766,7 +3793,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       Hat,praval=Fromsigtophy2(param,Ham,Vary)
       Showparam2(param,Vary)
       fitres,Blis=BuildresJax2(praval,Hat,Exp,expr,Vary,mode,method='Adam',
-                                success=converged,message='Converged' if converged else 'Maximum iterations reached',iterations=step)
+                                success=converged,message='Converged' if converged else 'Maximum iterations reached',iterations=step,Nucl1=Nucl1,Nucl2=Nucl2,M=M)
       
 
       result['Ham']=fitres.Ham
@@ -3810,7 +3837,7 @@ def containeigh_jvp(hifi,epse,primals,tangents):
     scale=jxn.linalg.norm(A)
     #Scale of the perturbation, lower than the hamiltonian 
     eps1=epse*scale*jxn.finfo(A.dtype).eps
-    eps=jxn.where(hifi,eps1*1e-2,eps1*1.0)
+    eps=jxn.maximum(jxn.where(hifi,eps1*1e-2,eps1*1.0),1e-12) #Not zero, even for a null matrix
     #Hermitic condition
     dAh=0.5*(dA+jxn.swapaxes(dA,-1,-2).conj())
     vH=jxn.swapaxes(v,-1,-2).conj()
