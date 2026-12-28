@@ -1696,7 +1696,7 @@ def Mfieldframe(vectors,direction,Sval,Ival,dimerq,Kroexpand):
     R=expm(-1j*theta*(u[0]*J1+u[1]*J2+u[2]*J3))
     return R.conj().T@vectors
 
-def Strainstart(vi,vj,field,gma,Ham,Exp,dim): #For g, A and D.
+def Strainstart(Ham,Exp,dim): #For g, A and D.
     '''
     Derivatives of the hamiltonian with respect to each strained parameter, multiplied by the standard deviation of its gaussian distribution. The distributions are independent of each other. At first order, a transition between the levels u and v gets a gaussian distribution of frequencies whose variance is the sum over the parameters of (<v|dH|v>-<u|dH|u>)**2.
     
@@ -1755,11 +1755,8 @@ def Strainstart(vi,vj,field,gma,Ham,Exp,dim): #For g, A and D.
     sx,sy,sz=Pauli(Ham.S)
     ix,iy,iz=Pauli(Ham.I)
     gst,gze=[],[]
-    #Magnetic field direction
-    n=np.asarray(Exp.Fdirection,dtype=float)
-    n=n/np.linalg.norm(n)
     for T in map(framerotate(Exp.gframe),tg):
-        gze.append([beta*Hze(sx,sy,sz,T,n,dim)])
+        gze.append([beta*Hze(sx,sy,sz,T,axis,dim) for axis in ([1,0,0],[0,1,0],[0,0,1])])
     for T in map(framerotate(Exp.Aframe),tA):
         gst.append(Hfi(sx,sy,sz,ix,iy,iz,T,dim)/1000)
     for T in map(framerotate(Exp.Dframe),tD):
@@ -1794,7 +1791,6 @@ def Strainwidth(vi,vj,field,gma,gst,gze):
     width : float
         Standard deviation in mT.
     '''
-
     var=0.0
     for op in list(gst)+[field*z for z in gze]:
         var+=np.real(np.vdot(vj,op@vj)-np.vdot(vi,op@vi))**2
