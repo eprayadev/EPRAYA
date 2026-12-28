@@ -727,6 +727,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         h1=h1+Qii(ix,iy,iz,Ham.Q,dim)
 
     h1=np.asarray(h1,dtype=complex)
+	gst,gze=Strainstart(Ham,Exp,dim)
     #Spectrum determination
     espectotal=np.zeros(Exp.Points)
     Blist1=np.linspace(Exp.Frange[0],Exp.Frange[1],500)
@@ -736,7 +737,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         if np.isclose(weight[omega],0):
             continue
         nx,ny,nz=iwas[omega],jwas[omega],kwas[omega]
-        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta)
+        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta,gst,gze)
         ttdo.append(currenttdo)
     with threadpool_limits(limits=1,user_api='blas'):
         partresult=Parallel(n_jobs=-3,backend="loky")(delayed(Omegaparal)(t) for t in ttdo)
@@ -747,20 +748,33 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         mtrans=max([len(res[0]) for res in partresult])
     allres=np.zeros((nodes,mtrans),dtype=np.float64)
     allint=np.zeros((nodes,mtrans),dtype=np.float64)
+	allwid=np.zeros((nodes,mtrans),dtype=np.float64)
 	labels=np.full((nodes,mtrans),np.iinfo(np.int64).max,dtype=np.int64)
     ntrans=np.zeros(nodes,dtype=np.int32)
-    for ide,(Bv,Iv,Lv) in enumerate(partresult):
+    for ide,(Bv,Iv,Lv,Wv) in enumerate(partresult):
         na=len(Bv)
         if na>0:
             allres[ide,:na]=Bv
             allint[ide,:na]=Iv
             labels[ide,:na]=Lv
-    sketch=np.zeros(Exp.Points)
+			allwid[ide,:na]=Wv
     Bmin=Exp.Frange[0]
     dB=(Exp.Frange[1]-Exp.Frange[0])/(Exp.Points-1)
-    Caltriangle(sketch,Bmin,dB,allres,allint,labels,hulk,weight)
-    #Convolution of the function to create the derivated spectrum
-    espectotal=Voigtconv(sketch,dB,Ham.Hpp)
+    if not np.any(allwid):
+       sketch=np.zeros(Exp.Points)
+       Caltriangle(sketch,Bmin,dB,allres,allint,labels,hulk,weight)
+       #Convolution of the function to create the derivated spectrum
+       espectotal=Voigtconv(sketch,dB,Ham.Hpp)
+       return espac1,espectotal
+    #A line much wider than the field range is flat, so the widths are limited to three times the range
+    allwid=np.minimum(allwid,3.0*(Exp.Frange[1]-Exp.Frange[0]))
+    step=1.1
+    first=0.25*dB
+    rows=max(int(np.ceil(np.log(np.max(allwid)/first)/np.log(step))),0)+1
+    widths=np.concatenate(([0.0],first*step**np.arange(rows)))
+    sketch=np.zeros((len(widths),Exp.Points))
+    Caltrianglew(sketch,widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight)
+    espectotal=Voigtconv(sketch,dB,Ham.Hpp,widths)
     if is_notebook():
         #Rotations
         direct=[]
