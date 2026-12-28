@@ -94,7 +94,12 @@ class Hval:
         Dummy variable by the moment
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
-        
+    gStrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+    DStrain : array_like or float
+        Full width at half maximum of the gaussian distributions of D and E, [D,E] in MHz.
+    AStrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the hyperfine constants in MHz, three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Example
     --------
     
@@ -108,7 +113,8 @@ class Hval:
     Q=array([0, 0, 0]), D=array([0, 0]), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None')
+    lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
     '''
     S: Union[float,int]=1/2   # Spin
     g: Union[List[float], float,int]=dcfield(default_factory=lambda:2.003)  # g value
@@ -1689,3 +1695,107 @@ def Mfieldframe(vectors,direction,Sval,Ival,dimerq,Kroexpand):
 
     R=expm(-1j*theta*(u[0]*J1+u[1]*J2+u[2]*J3))
     return R.conj().T@vectors
+
+def Strainstart(vi,vj,field,gma,Ham,Exp,dim): #For g, A and D.
+    '''
+    Derivatives of the hamiltonian with respect to each strained parameter, multiplied by the standard deviation of its gaussian distribution. The distributions are independent of each other. At first order, a transition between the levels u and v gets a gaussian distribution of frequencies whose variance is the sum over the parameters of (<v|dH|v>-<u|dH|u>)**2.
+    
+    Parameters
+    ----------
+   
+    Ham : Class
+        Container for the hamiltonian parameters of the system.
+    Exp : Class
+        Container for the experimental conditions, used for the frames of the tensors.
+    dim : int
+        Dimension of the total hamiltonian matrix.
+        
+    Returns
+    -------
+
+    gst : np.array
+        Derivatives that do not depend on the field (D, E and A) in GHz, shape (n,dim,dim).
+    gze : np.array
+        Derivatives proportional to the field (g) in GHz/mT for a field along x, y and z, shape (m,3,dim,dim).
+    '''
+
+    def hderiv(interac,forms):
+        fwhm=np.atleast_1d(np.asarray(getattr(Ham,interac),dtype=float))
+        if not np.any(fwhm):
+            return []
+        if fwhm.ndim!=1 or len(fwhm) not in forms:
+            raise ValueError(f"Wrong number of values in Hval.{interac}, expected one of {sorted(forms)}.")
+        if np.any(fwhm<0) or not np.all(np.isfinite(fwhm)):
+            raise ValueError(f"The widths in Hval.{interac} must be positive.")
+        result=[]
+        diags=forms[len(fwhm)]
+        for i in range(len(fwhm)):
+            width=fwhm[i]
+            mate=diags[i]
+            if width>0:
+               #Adds the width to the deviation to the 
+               result.append(width*sigma*np.diag(mate))
+        return result
+
+    #Rotate the system with the interaction frame
+    def framerotate(frame):
+        R=Rotmatrix(*frame)@Rotationmat(Exp)
+        return lambda T: R.T@T@R
+
+    #Standard deviation of the gaussian distribution without the FWHM
+    sigma=1/(2*np.sqrt(2*np.log(2)))
+    beta=(scic.physical_constants["Bohr magneton"][0]/scic.physical_constants["Planck constant"][0])/1e12
+    #Isotropic, Axial and Rombic
+    gandA={1:[[1,1,1]],2:[[1,1,0],[0,0,1]],3:[[1,0,0],[0,1,0],[0,0,1]]}
+    #Derivative for the zero field splitting
+    zfs={1:[[-1/3,-1/3,2/3]],2:[[-1/3,-1/3,2/3],[1,-1,0]]}
+    tg,tA,tD=hderiv("gStrain",gandA),hderiv("AStrain",gandA),hderiv("DStrain",zfs)
+    if (tg and Ham.S==0) or (tA and (Ham.S==0 or Ham.I==0)) or (tD and Ham.S<1):
+        raise ValueError("A strain without effect was given: gStrain needs S>0, DStrain needs S>=1 and AStrain needs S>0 and I>0.")
+    sx,sy,sz=Pauli(Ham.S)
+    ix,iy,iz=Pauli(Ham.I)
+    gst,gze=[],[]
+    #Magnetic field direction
+    n=np.asarray(Exp.Fdirection,dtype=float)
+    n=n/np.linalg.norm(n)
+    for T in map(framerotate(Exp.gframe),tg):
+        gze.append([beta*Hze(sx,sy,sz,T,n,dim)])
+    for T in map(framerotate(Exp.Aframe),tA):
+        gst.append(Hfi(sx,sy,sz,ix,iy,iz,T,dim)/1000)
+    for T in map(framerotate(Exp.Dframe),tD):
+        SDS=sum(T[a,b]*(ha@hb) for a,ha in enumerate((sx,sy,sz)) for b,hb in enumerate((sx,sy,sz)))
+        gst.append(np.kron(SDS,np.eye(int(dim/SDS.shape[0])))/1000)
+    #Separates in two for the zeeman and the other effects.
+    return np.array(gst,dtype=complex).reshape(-1,dim,dim),np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
+
+def Strainwidth(vi,vj,field,gma,gst,gze):
+    '''
+    Standard deviation in mT of the gaussian line of one transition due to the strains.
+    
+    Parameters
+    ----------
+    
+    vi : np.array
+        Eigenvector of the first level in the resonant field.
+    vj : np.array
+        Eigenvector of the second level in the resonant field.
+    field : float
+        Resonant field in mT.
+    gma : float
+        Absolute value of the derivative of the transition frequency with respect to the field, in GHz/mT.
+    gst : np.array
+        Derivatives that do not depend on the field (D, E and A) in GHz, shape (n,dim,dim).
+    gze : np.array
+        Derivatives proportional to the field (g) in GHz/mT for a field along x, y and z, shape (m,3,dim,dim).
+    
+    Returns
+    -------
+    
+    width : float
+        Standard deviation in mT.
+    '''
+
+    var=0.0
+    for op in list(gst)+[field*z for z in gze]:
+        var+=np.real(np.vdot(vj,op@vj)-np.vdot(vi,op@vi))**2
+    return np.sqrt(var)/gma
