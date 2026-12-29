@@ -230,7 +230,7 @@ def Voigtp(field,Int,rfield,Hpp,eta):
               espec[we]+=(lor*eta)+((1-eta)*gas)
       return espec
 
-def Voigtconv(sketch,dB,Hpp,width):
+def Voigtconv(sketch,dB,Hpp,width=None):
     '''
     Determinates the voigtian profile of the spectrum by convolution using dB as step of field.
     
@@ -550,7 +550,7 @@ def Delaunay(Exp,M=70,Ham=None):
         signs=[np.array([1,1,1])]
     elif n==1:
         signs=[np.array([1,1,1]),np.array([1,-1,1]) if off['yz'] else np.array([-1,1,1])]
-	elif:
+	else:
 		signs=[np.array([1,1,1]),np.array([-1,1,1]),np.array([1,-1,1]),np.array([-1,-1,1])]
     avector=[]
     aweight=[]
@@ -575,7 +575,7 @@ def Delaunay(Exp,M=70,Ham=None):
     return uvectors[:,0],uvectors[:,1],uvectors[:,2],uweight,hulk
 
 @njit
-def Nresina(Blist,Blist2,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,h2,gst,gze):
+def Nresina(Blist,Blist2,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,h2,gst,gze,MH):
 
     '''
     Determinates the resonant fields and intensities of the spectrum using the expression for the first order perturbation limit. The intensity is calculated as the product of the transition rate (probability of transition), the Boltzmann factor (Boltzmann distribution) and a frecuency to field conversion factor.
@@ -619,6 +619,7 @@ def Nresina(Blist,Blist2,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,h2,gst,gz
         Derivatives proportional to the field, already multiplied by the direction of the field.
 	MH : np.array
 	   Contribution of the hiperfine strain.
+	   
     Returns
     -------
     resfield : list
@@ -772,7 +773,7 @@ def Omegaparal(args):
     splines=cubichers(Blist1,Elist1,axis=0)
     Elist2=splines(Blist2)
 	gzn=nx*gze[:,0]+ny*gze[:,1]+nz*gze[:,2]
-    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h2,gst,gze,MH)
+    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h2,gst,gzn,MH)
     if len(resfield)>0:
         allesint=np.array(intensy,dtype=np.float64)
         resfield=np.array(resfield,dtype=np.float64)
@@ -1458,6 +1459,7 @@ def Mulpol(Hamer,Expe,M=70,graph=True):
                 partresult=Parallel(n_jobs=-3,backend="loky")(delayed(Betaparal)(t) for t in ttdo)
             #Calculate over the triangles
             nodes=len(partresult)
+			mtrans=0
             if nodes>0:
 		        mtrans=max([len(res[0]) for res in partresult])
 		    allres=np.zeros((nodes,mtrans),dtype=np.float64)
@@ -1487,7 +1489,7 @@ def Mulpol(Hamer,Expe,M=70,graph=True):
                 widths=np.concatenate(([0.0],first*step**np.arange(rows)))
                sketch=np.zeros((len(widths),Exp.Mexp[0].Points))
                Caltrianglew(sketch,widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight)
-               espectotal=Voigtconv(sketch,dB,Mulham[0].Hpp,widths)
+               espectotal=Voigtconv(sketch,dB,Ham.Mulham[0].Hpp,widths)
             sumespct+=espectotal
             fild1=espac1
     if graph:
@@ -1601,6 +1603,7 @@ def Betaparal(args):
     Elist1,Vlist1=np.linalg.eigh(h3)
     splines=cubichers(Blist1,Elist1,axis=0)
     Elist2=splines(Blist2)
+    gzn=nx*gze[:,0]+ny*gze[:,1]+nz*gze[:,2]
     resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h4,gst,gzn,MH)
     if len(resfield)>0:
         allesint=np.array(intensy,dtype=np.float64)
