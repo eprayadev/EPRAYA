@@ -247,8 +247,8 @@ def test_numbered_experiment_attributes():
     assert Exp.Mexp[0].Freq == 9.5 and list(Exp.Mexp[1].Sampleframe) == [10, 30, 0]
 
 
-def crystal(Ham, Exp):
-    return epr.Eresonant(Ham, Exp, graph=False, table=False)[1]
+def crystal(Ham, Exp, jaxmode=False):
+    return np.asarray((epr.Jresonant if jaxmode else epr.Eresonant)(Ham, Exp, graph=False, table=False)[1])
 
 
 def average(spectrum, center, fwhm, n=21):
@@ -360,13 +360,83 @@ def test_nrotate_runs(monkeypatch):
     epr.Nrotate(*system(S=1, g=np.array([2.]*3), D=np.array([600., 0.]), Hpp=[2., 0.], Frange=[290, 385], Points=512))
 
 
-def test_strain_is_refused_in_jax():
-    Ham, _, _ = epr.Jstart()
-    with pytest.raises(NotImplementedError):
-        Ham.gstrain = [.01, .01, .01]
-    Ham, _, _ = epr.Jmstart()
-    with pytest.raises(NotImplementedError):
-        Ham.Dstrain1 = [10, 0]
+JAXSTRAIN = dict(Hpp=[0., 1.], Fdirection=[1, 2, 3], Mwdirection=[3, 0, -1], gframe=[20, 35, 50], Dframe=[70, 25, -40], Aframe=[-35, 50, 15])
+@pytest.mark.parametrize("par", [
+    dict(S=.5, g=np.array([2., 2.05, 2.1]), gstrain=[.01, .02, .03], Hstrain=[20., 40., 90.], Frange=[290, 380]),
+    dict(S=1, g=np.array([2., 2.02, 2.06]), D=np.array([800., 80.]), Dstrain=[100., 33.], Frange=[250, 420]),
+    dict(S=.5, I=1, g=np.array([2.009, 2.006, 2.003]), A=np.array([16., 16., 95.]), Astrain=[5., 5., 12.], Frange=[320, 350])])
+def test_strain_in_jax_is_the_one_of_numpy(par):
+    a, b = [powder(*system(jaxmode, **{**JAXSTRAIN, **par}), 20, jaxmode) for jaxmode in (False, True)]
+    assert l2(a, b) < 1e-3
+    a, b = [crystal(*system(jaxmode, **{**JAXSTRAIN, **par}), jaxmode) for jaxmode in (False, True)]
+    assert l2(a, b) < 1e-3
+
+
+@pytest.mark.parametrize("X", [0., 100.])
+def test_strain_of_a_pair_in_jax(X):
+    out = []
+    for jaxmode in (False, True):
+        Ham, Exp, _ = epr.Jmstart() if jaxmode else epr.Start(2)
+        Ham.S1, Ham.S2, Ham.g1, Ham.g2 = .5, 1, np.array([2., 2.05, 2.1]), np.array([2.1, 2.1, 2.2])
+        Ham.D1, Ham.D2 = np.array([0., 0.]), np.array([300., 30.])
+        Ham.gstrain1, Ham.Dstrain2, Ham.Hstrain1 = [.01, .01, .02], [40., 10.], [10., 10., 30.]
+        setattr(Ham, "Hpp" if jaxmode else "Hpp1", np.array([0., 1.]))
+        if X:
+            Ham.X1_2 = np.array([X]*3)
+        Exp.Freq, Exp.Frange, Exp.Points, Exp.Temperature = 9.43, [250, 420], 512, 300
+        Exp.Fdirection, Exp.Mwdirection = [1, 2, 3], [3, 0, -1]
+        pol, cri = (epr.JMulpol, epr.JMusic) if jaxmode else (epr.Mulpol, epr.Music)
+        out.append((np.asarray(pol(Ham, Exp, M=20, graph=False)[1]), np.asarray(cri(Ham, Exp, graph=False)[1])))
+    for a, b in zip(*out):
+        assert l2(a, b) < 1e-3
+
+
+def test_briggs_with_a_fixed_strain():
+    """The gradient of the strained spectrum must take the fit to the right D."""
+    par = dict(S=1., g=np.array([2.]*3), Dstrain=[80., 20.], gstrain=[.004]*3, Hpp=np.array([0., 1.]), Frange=[280, 400])
+    Ham, Exp = system(True, **par, D=np.array([600., 60.]), Fdirection=[1, 2, 3], Mwdirection=[3, 0, -1])
+    ref = crystal(Ham, Exp, True)
+    Ham.D = np.array([640., 60.])
+    _, _, Vary = epr.Jstart()
+    Vary.D = [500., 700., 60., 60.]
+    fit, _ = epr.Briggs(Ham, Exp, Vary, ref, mode='c', maximal=300)
+    assert abs(float(fit.D[0])-600) < 0.5
+
+
+def test_briggs_finds_a_gaussian_width_from_zero():
+    Ham, Exp = system(True, S=.5, g=np.array([2., 2.05, 2.1]), Hpp=np.array([2., 0.]), Frange=[300, 365])
+    ref = powder(Ham, Exp, 12, True)
+    Ham.Hpp = np.array([0., 0.])
+    _, _, Vary = epr.Jstart()
+    Vary.Hpp = np.array([0., 5., 0., 5.])
+    fit, _ = epr.Briggs(Ham, Exp, Vary, ref, mode='p', M=12, maximal=600)
+    assert abs(float(fit.Hpp[0])-2) < 0.01
+
+
+@pytest.mark.parametrize("jaxmode", [False, True])
+def test_the_names_of_easyspin_are_refused(jaxmode):
+    """gStrain instead of gstrain would be ignored, and the spectrum would be calculated without the strain."""
+    one = (epr.Jstart() if jaxmode else epr.Start())[0]
+    two = (epr.Jmstart() if jaxmode else epr.Start(2))[0]
+    for name in ("gStrain", "DStrain", "AStrain", "HStrain"):
+        with pytest.raises(AttributeError):
+            setattr(one, name, [.01, .01, .01])
+        with pytest.raises(AttributeError):
+            setattr(two, name+"1", [.01, .01, .01])
+        setattr(one, name.replace("S", "s"), [.01, .01])
+        setattr(two, name.replace("S", "s")+"1", [.01, .01])
+
+
+@pytest.mark.parametrize("jaxmode", [False, True])
+def test_a_spectrum_without_width_gives_a_warning(jaxmode):
+    import warnings
+    par = dict(S=.5, g=np.array([2., 2.05, 2.1]), Frange=[290, 380])
+    with pytest.warns(UserWarning, match="no width"):
+        powder(*system(jaxmode, **par, Hpp=np.array([0., 0.])), 12, jaxmode)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        powder(*system(jaxmode, **par, Hpp=np.array([0., 1.])), 12, jaxmode)
+        powder(*system(jaxmode, **par, Hpp=np.array([0., 0.]), gstrain=[.01]*3), 12, jaxmode)
 
 
 def briggs(Ham, Exp, Vary, data, **kw):
@@ -402,6 +472,18 @@ def test_briggs_uses_the_nucleus_in_the_result():
     fitted, fit = briggs(Ham, Exp, Vary, data, maximal=2, M=8, Nucl="14N")
     ref = np.asarray(epr.JPowder(fitted, Exp, Nucl="14N", M=8, graph=False)[1])
     assert l2(ref, np.asarray(fit.spc)) < 1e-3
+
+
+@pytest.mark.parametrize("fit", ["LSquare", "Nelder"])
+def test_numpy_fits_of_a_coupled_pair(fit):
+    Ham, Exp, Vary = epr.Start(2)
+    Ham.S1, Ham.S2, Ham.g1, Ham.g2, Ham.Hpp1 = .5, 1, [2.]*3, [2.1]*3, [2., 0.]
+    Ham.D2, Ham.Dstrain2, Ham.X1_2 = [310., 0.], [20., 0.], [100.]*3
+    Exp.Freq, Exp.Frange, Exp.Points, Exp.Temperature = 9.43, [270, 390], 256, 300
+    ref = epr.Music(Ham, Exp, graph=False, table=False)[1]
+    Ham.D2, Vary.D2 = [295., 0.], [250., 350., -1., 1.]
+    best, _ = getattr(epr, fit)(Ham, Exp, Vary, ref, maximal=60, mode="c")
+    assert abs(best.Mulham[1].D[0]-310) < 0.5
 
 
 def test_briggs_fits_a_coupled_pair():
