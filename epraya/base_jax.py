@@ -53,15 +53,6 @@ from jax.scipy.linalg import expm as jexpm
 jx.config.update("jax_enable_x64", True)
 
 
-class Nostrain:
-    '''
-    Base of the jax-containers. The strains are only calculated by the numpy functions, so they are refused here instead of being ignored.
-    '''
-    def __setattr__(self,name,value):
-        if name.startswith(("gstrain","Dstrain","Astrain","Hstrain")):
-            raise NotImplementedError(f"{name} is not available in the jax functions. Use epr.Start() with Powder, Eresonant, Mulpol or Music.")
-        object.__setattr__(self,name,value)
-
 @jaxdatclass
 class JHval(Nostrain):
     '''
@@ -100,15 +91,19 @@ class JHval(Nostrain):
         Spin-orbit interaction constant
     Hpp : array_like
         Peak to peak distance for the voigtian function using [Hg,Hl], for gaussian and lorentzian distance
-
     eta : float
         weight of the gaussian contribution to the voigtian function, from 0 to 1. If eta is 0, the function is lorentzian and if eta is 1, the function is gaussian.
     weight: float
-
         Dummy variable by the moment
-    Nucl : str
-        Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
-        
+    Hstrain : array_like
+        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+    gstrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+    Dstrain : array_like or float
+        Full width at half maximum of the gaussian distributions of D and E, [D,E] in MHz.
+    Astrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the hyperfine constants in MHz, three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+     
 
     Example
     --------
@@ -124,7 +119,8 @@ class JHval(Nostrain):
     D=Array([0, 0], dtype=int32), 
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0)
+    lc=0.0, Hpp=Array([0.0, 0.0], dtype=float32), eta=0.5, weight=0.0,
+    Hstrain=[0, 0, 0], gstrain=[0, 0, 0], Dstrain=[0, 0], Astrain=[0, 0, 0])
 
     '''
     S: Union[float,int]=1/2   # Spin
@@ -138,10 +134,14 @@ class JHval(Nostrain):
     Bk4: Union[list[float], float]=dcfield(default_factory=lambda:[0,0,0,0,0,0,0,0,0])
     Bk6: Union[list[float], float]=dcfield(default_factory=lambda:[0,0,0,0,0,0,0,0,0,0,0,0,0])
     lc: float=0.0                          # Spin-orbit interaction constant
-    Hpp: List=dcfield(default_factory=lambda:jxn.array([0,1]))
+    Hpp: List=dcfield(default_factory=lambda:jxn.array([0.0,0.0]))
     eta: float=0.5
     weight: float=0.0
-
+    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
+    Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
+    Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
+    
 @jaxdatclass
 class JEco:
     '''
@@ -2291,7 +2291,15 @@ class Mjhval(Nostrain):
         Hipefine interaction between the spin 1 and nuclear spin 2.
     X1_2 : array_like
         Electron-Electron interaction between spins 1 and 2.
-        
+    Hstrain : array_like
+        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+    gstrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+    Dstrain : array_like or float
+        Full width at half maximum of the gaussian distributions of D and E, [D,E] in MHz.
+    Astrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the hyperfine constants in MHz, three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+         
     Example
     -------
     >>> import epraya as epr
@@ -2312,7 +2320,10 @@ class Mjhval(Nostrain):
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc1=0.0, lc2=0.0,
     A1_2=[200, 300, 200], A2_1=0.0, X1_2=[500, 1000, 500], 
-    Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0)
+    Hpp=Array([0.0, 0.0], dtype=float32), eta=0.5, weight=0.0,
+    Hstrain1=[0, 0, 0], gstrain1=[0, 0, 0], Dstrain1=[0, 0],
+    Astrain1=[0, 0, 0],Hstrain2=[0, 0, 0], gstrain2=[0, 0, 0],
+    Dstrain2=[0, 0], Astrain2=[0, 0, 0])
     '''
     S1: Union[float,int]=1/2   # Spin
     S2: Union[float,int]=1/2   # Spin
@@ -2336,9 +2347,17 @@ class Mjhval(Nostrain):
     A1_2: Union[List[float], float]=dcfield(default_factory=lambda:0.0)     # Hyperfine constant
     A2_1: Union[List[float], float]=dcfield(default_factory=lambda:0.0)     # Hyperfine constant
     X1_2: Union[List[float], float]=dcfield(default_factory=lambda:0.0)
-    Hpp: List=dcfield(default_factory=lambda:jxn.array([0,1]))
+    Hpp: List=dcfield(default_factory=lambda:jxn.array([0.0,0.0]))
     eta: float=0.5
     weight: float=0.0
+    Hstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    gstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
+    Dstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
+    Astrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
+    Hstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    gstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
+    Dstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
+    Astrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
 
 @jaxdatclass
 class JEmco:
@@ -3549,6 +3568,10 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       SHam.A=np.array(Ham.A)
       SHam.Q=np.array(Ham.Q)
       SHam.D=np.array(Ham.D)
+      SHam.Hstrain=np.array(Hstrain)
+      SHam.gstrain=np.array(gstrain)
+      SHam.Dstrain=np.array(Dstrain)
+      SHam.Astrain=np.array(Astrain)  
       Vary.Hpp=np.array(Vary.Hpp)
       dExp=StaticExp()
       dExp.Points=int(Exp.Points)
@@ -3687,6 +3710,14 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       SHam.Q1,SHam.Q2=np.array(Ham.Q1),np.array(Ham.Q2)
       SHam.D1,SHam.D2=np.array(Ham.D1),np.array(Ham.D2)
       SHam.A1_2,SHam.A2_1,SHam.X1_2=np.array(Ham.A1_2),np.array(Ham.A2_1),np.array(Ham.X1_2)
+      SHam.Hstrain1=np.array(Hstrain1)
+      SHam.gstrain1=np.array(gstrain1)
+      SHam.Dstrain1=np.array(Dstrain1)
+      SHam.Astrain1=np.array(Astrain1)  
+      SHam.Hstrain2=np.array(Hstrain2)
+      SHam.gstrain2=np.array(gstrain2)
+      SHam.Dstrain2=np.array(Dstrain2)
+      SHam.Astrain2=np.array(Astrain2)  
       Vary.Hpp=np.array(Vary.Hpp)
       dExp=StaticExp()
       dExp.Points=int(Exp.Points)
