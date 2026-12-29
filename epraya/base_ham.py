@@ -94,11 +94,13 @@ class Hval:
         Dummy variable by the moment
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
-    gStrain : array_like or float
+    Hstrain:
+        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+    gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
-    DStrain : array_like or float
+    Dstrain : array_like or float
         Full width at half maximum of the gaussian distributions of D and E, [D,E] in MHz.
-    AStrain : array_like or float
+    Astrain : array_like or float
         Full width at half maximum of the gaussian distribution of the hyperfine constants in MHz, three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Example
     --------
@@ -114,7 +116,7 @@ class Hval:
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
     lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
-    gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
+    Hstrain=[0, 0, 0], gstrain=[0, 0, 0], Dstrain=[0, 0], Astrain=[0, 0, 0])
     '''
     S: Union[float,int]=1/2   # Spin
     g: Union[List[float], float,int]=dcfield(default_factory=lambda:2.003)  # g value
@@ -131,7 +133,11 @@ class Hval:
     eta: float=0.5
     weight: float=0.0
     Nucl: str='None'
-
+    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
+    Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
+    Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
+    
 @dataclass
 class Multham:
     '''
@@ -172,6 +178,14 @@ class Multham:
         Dummy variable by the moment
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
+    Hstrain:
+        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+    gstrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
+    Dstrain : array_like or float
+        Full width at half maximum of the gaussian distributions of D and E, [D,E] in MHz.
+    Astrain : array_like or float
+        Full width at half maximum of the gaussian distribution of the hyperfine constants in MHz, three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     An_m : array_like
         Hipefine interaction between the spin n and nuclear spin m.
     Xn_m : array_like
@@ -197,19 +211,25 @@ class Multham:
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
     lc=0.0, Hpp=array([0, 1]), eta=0.5, 
-    weight=0.0, Nucl='None'), 
+    weight=0.0, Nucl='None', Hstrain=[0, 0, 0]
+    gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0]), 
     Hval(S=2, g=[2.003, 1.8, 1.5], I=1, L=0.0, 
     A=array([0, 0, 0]), Q=array([0, 0, 0]), 
     D=array([0, 0]), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
     lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, 
-    Nucl='None')], Amix={(0, 1): 
+    Nucl='None', gstrain=[0, 0, 0], Dstrain=[0, 0], 
+    Astrain=[0, 0, 0])], Amix={(0, 1): 
     array([200, 300, 200])}, 
     Xmix={(0, 1): array([ 500, 1000,  500])})
 
     '''
     Mulham: List[Hval]=dcfield(default_factory=list)
+    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
+    Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
+    Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
     Amix: dict=dcfield(default_factory=dict)
     Xmix: dict=dcfield(default_factory=dict)
     def _parse_attr(self,name):
@@ -1749,9 +1769,9 @@ def Strainstart(Ham,Exp,dim): #For g, A and D.
     gandA={1:[[1,1,1]],2:[[1,1,0],[0,0,1]],3:[[1,0,0],[0,1,0],[0,0,1]]}
     #Derivative for the zero field splitting
     zfs={1:[[-1/3,-1/3,2/3]],2:[[-1/3,-1/3,2/3],[1,-1,0]]}
-    tg,tA,tD=hderiv("gStrain",gandA),hderiv("AStrain",gandA),hderiv("DStrain",zfs)
+    tg,tA,tD=hderiv("gstrain",gandA),hderiv("Astrain",gandA),hderiv("Dstrain",zfs)
     if (tg and Ham.S==0) or (tA and (Ham.S==0 or Ham.I==0)) or (tD and Ham.S<1):
-        raise ValueError("A strain without effect was given: gStrain needs S>0, DStrain needs S>=1 and AStrain needs S>0 and I>0.")
+        raise ValueError("A strain without effect was given: gstrain needs S>0, Dstrain needs S>=1 and Astrain needs S>0 and I>0.")
     sx,sy,sz=Pauli(Ham.S)
     ix,iy,iz=Pauli(Ham.I)
     gst,gze=[],[]
@@ -1765,7 +1785,7 @@ def Strainstart(Ham,Exp,dim): #For g, A and D.
     #Separates in two for the zeeman and the other effects.
     return np.array(gst,dtype=complex).reshape(-1,dim,dim),np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
 
-def Strainwidth(vi,vj,field,gma,gst,gze):
+def Strainwidth(vi,vj,field,gma,gst,gze,var):
     '''
     Standard deviation in mT of the gaussian line of one transition due to the strains.
     
@@ -1784,14 +1804,15 @@ def Strainwidth(vi,vj,field,gma,gst,gze):
         Derivatives that do not depend on the field (D, E and A) in GHz, shape (n,dim,dim).
     gze : np.array
         Derivatives proportional to the field (g) in GHz/mT for a field along x, y and z, shape (m,3,dim,dim).
-    
+    var : float
+        Initial strain defined by Hstrain.
+        
     Returns
     -------
     
     width : float
         Standard deviation in mT.
     '''
-    var=0.0
     for op in list(gst)+[field*z for z in gze]:
         var+=np.real(np.vdot(vj,op@vj)-np.vdot(vi,op@vi))**2
     return np.sqrt(var)/gma
