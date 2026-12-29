@@ -334,7 +334,6 @@ def EVoigt(rfields,inten,Blist,Hpp,widths=None):
         lines=lines*np.exp(-0.5*np.outer(k,np.asarray(widths,float))**2)
     S=lines@np.asarray(inten,float)
     return np.fft.irfft(S*fvoigt,n=npad)[:n]/dB
-    return np.fft.irfft(S*fvoigt,n=npad)[:n]/dB
 
 def Eresonant(Hamer,Expe,graph=True,table=True,relevance=1e-4,Mcolor=True):  #Function for finding the resonant fields and energies
     '''
@@ -532,7 +531,9 @@ def Eresonant(Hamer,Expe,graph=True,table=True,relevance=1e-4,Mcolor=True):  #Fu
                         resfield.append(res.root)
                         intensy.append(prob*boltzman*gema)
                         relev.append(prob*gema)
-                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,HM))
+                        ndiru=ndir/np.linalg.norm(ndir)
+                        varH=float(ndiru@HM@ndiru)
+                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,varH))
                 except ValueError:
                     pass
     #Discard the lower relevance resonances
@@ -1037,7 +1038,6 @@ def Cristalfm(Hamer,Exp,relevance=1e-4):  #Function for finding the resonant fie
     #Elist,Vlist=ERetrack(Blist,Elist,Vlist)
     maxvector=Vlist[-1]
     maxvector=Fieldframe(maxvector,Exp.Fdirection,Ham.S,Ham.I)
-    maxvector=epr.Fieldframe(maxvector,Exp.Fdirection,Ham.S,Ham.I)
     curvebasis=Assingstatestobasis(maxvector)
     #Cubic splines algorithm for the values
     splines=cubichers(Blist,Elist,axis=0)
@@ -1103,7 +1103,9 @@ def Cristalfm(Hamer,Exp,relevance=1e-4):  #Function for finding the resonant fie
                         resfield.append(res.root)
                         intensy.append(prob*boltzman*gema)
                         relev.append(prob*gema)
-                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,HM))
+                        ndiru=ndir/np.linalg.norm(ndir)
+                        varH=float(ndiru@HM@ndiru)
+                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,varH))
                 except ValueError:
                     pass
     #Discard the lower relevance resonances
@@ -1300,7 +1302,6 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                 Ham.Mulham[orka]=chaframe(Ham.Mulham[orka],Exp.Mexp[orka])
                 Pmatrixs[orka]=Pauli(Ham.Mulham[orka].S)
                 Pmatrixi[orka]=Pauli(Ham.Mulham[orka].I)
-                hzexx=np.asarray(beta*Hze(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].g,[1,0,0],dimerq[orka]),dtype=complex)
                 hzexx=np.asarray(beta*Hze(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].g,[1,0,0],dimerq[elka.index(orka)]),dtype=complex)
                 hzex+=Kroexpand(hzexx,elka.index(orka),dimerq)
                 hzeyy=np.asarray(beta*Hze(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].g,[0,1,0],dimerq[elka.index(orka)]),dtype=complex)
@@ -1309,7 +1310,7 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                 hzez+=Kroexpand(hzezz,elka.index(orka),dimerq)
                 hmw+=Kroexpand(np.asarray(beta*Hze(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].g,Exp.Mexp[0].Mwdirection,dimerq[elka.index(orka)]),dtype=complex),elka.index(orka),dimerq)
                 if Ham.Mulham[orka].S>=1:
-                    h1=h1+Kroexpand(Stevensrot(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].S,Ham.Mulham[orka],dimerq[elka.index(orka)]),elka.index(orka),dimerq,Exp)
+                    h1=h1+Kroexpand(Stevensrot(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Ham.Mulham[orka].S,Ham.Mulham[orka],dimerq[elka.index(orka)],Exp.Mexp[orka]),elka.index(orka),dimerq)
                 if Ham.Mulham[orka].I!=0:
                     h1=h1+Kroexpand(Hfi(Pmatrixs[orka][0],Pmatrixs[orka][1],Pmatrixs[orka][2],Pmatrixi[orka][0],Pmatrixi[orka][1],Pmatrixi[orka][2],Ham.Mulham[orka].A,dimerq[elka.index(orka)]),elka.index(orka),dimerq)
                     nhzexx=np.asarray(betan*Nhze(Ham.Mulham[orka].I,Pmatrixi[orka][0],Pmatrixi[orka][1],Pmatrixi[orka][2],dimerq[elka.index(orka)],Ham.Mulham[orka].Nucl,[1,0,0]),dtype=complex)
@@ -1354,6 +1355,8 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                 MH+=HMk
             gst=np.array(gst,dtype=complex).reshape(-1,dim,dim)
             gze=np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
+            ndir=np.array(Exp.Mexp[0].Fdirection)
+            ndir=ndir/np.linalg.norm(ndir)
             gze=np.einsum('a,mabc->mbc',ndir,gze)
             #For the total magnetic moment of the system
             stodx=np.zeros((dim,dim),dtype='complex')
@@ -1387,8 +1390,6 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                     stodx+=sxe2
                     stody+=sye2
                     stodz+=sze2
-            ndir=np.array(Exp.Mexp[0].Fdirection)
-            ndir=ndir/np.linalg.norm(ndir)
             hze=ndir[0]*hzex+ndir[1]*hzey+ndir[2]*hzez
             Sval=[Ham.Mulham[se].S for se in elka]
             Ival=[Ham.Mulham[ie].I for ie in elka]
@@ -1456,7 +1457,9 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                                 resfield.append(res.root)
                                 intensy.append(prob*boltzman*gema)
                                 relev.append(prob*gema)
-                                widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,MH))
+                                ndiru=ndir/np.linalg.norm(ndir)
+                                varH=float(ndiru@HM@ndiru)
+                                widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,varH))
                         except ValueError:
                             pass
 
@@ -1472,7 +1475,7 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                 intensy=[intensy[k] for k in keep]
                 widths=[widths[k] for k in keep]
             if len(resfield)>0:
-                inten1=EVoigt(resfield,intensy,espac1,Ham.Mulham[0].Hpp,widhts)
+                inten1=EVoigt(resfield,intensy,espac1,Ham.Mulham[0].Hpp,widths)
             else:
                 inten1=np.zeros_like(espac1)
             sumespct+=inten1
