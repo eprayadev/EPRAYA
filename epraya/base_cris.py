@@ -460,7 +460,7 @@ def Eresonant(Hamer,Expe,graph=True,table=True,relevance=1e-4,Mcolor=True):  #Fu
     if np.any(Ham.Q):
         h1=h1+Qii(ix,iy,iz,Ham.Q,dim)
     h1=np.asarray(h1,dtype=complex)
-    gst,gze=Strainstart(Ham,Exp,dim)
+    gst,gze,HM=Strainstart(Ham,Exp,dim)
     ndir=np.asarray(Exp.Fdirection,dtype=float)
     gze=np.einsum('a,mabc->mbc',ndir/np.linalg.norm(ndir),gze)
     Blist=np.linspace(Exp.Frange[0],Exp.Frange[1],500)
@@ -532,7 +532,7 @@ def Eresonant(Hamer,Expe,graph=True,table=True,relevance=1e-4,Mcolor=True):  #Fu
                         resfield.append(res.root)
                         intensy.append(prob*boltzman*gema)
                         relev.append(prob*gema)
-                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze))
+                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,HM))
                 except ValueError:
                     pass
     #Discard the lower relevance resonances
@@ -1029,7 +1029,7 @@ def Cristalfm(Hamer,Exp,relevance=1e-4):  #Function for finding the resonant fie
     if np.any(Ham.Q):
         h1=h1+Qii(ix,iy,iz,Ham.Q,dim)
     h1=np.asarray(h1,dtype=complex)
-    gst,gze=Strainstart(Ham,Exp,dim)
+    gst,gze,HM=Strainstart(Ham,Exp,dim)
     ndir=np.asarray(Exp.Fdirection,dtype=float)
     gze=np.einsum('a,mabc->mbc',ndir/np.linalg.norm(ndir),gze)
     Blist=np.linspace(Exp.Frange[0],Exp.Frange[1],500)
@@ -1103,7 +1103,7 @@ def Cristalfm(Hamer,Exp,relevance=1e-4):  #Function for finding the resonant fie
                         resfield.append(res.root)
                         intensy.append(prob*boltzman*gema)
                         relev.append(prob*gema)
-                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze))
+                        widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,HM))
                 except ValueError:
                     pass
     #Discard the lower relevance resonances
@@ -1346,10 +1346,12 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
             h1=np.asarray(h1,dtype=complex)
             #Strains of each centre in the product space
             gst,gze=[],[]
+            MH=np.zeros((3,3),dtype=float)
             for pos,orka in enumerate(elka):
-                gsk,gzk=Strainstart(Ham.Mulham[orka],Exp.Mexp[orka],dimerq[pos])
+                gsk,gzk,HMk=Strainstart(Ham.Mulham[orka],Exp.Mexp[orka],dimerq[pos])
                 gst.extend(Kroexpand(op,pos,dimerq) for op in gsk)
                 gze.extend([Kroexpand(op,pos,dimerq) for op in axes] for axes in gzk)
+                MH+=HMk
             gst=np.array(gst,dtype=complex).reshape(-1,dim,dim)
             gze=np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
             gze=np.einsum('a,mabc->mbc',ndir,gze)
@@ -1454,7 +1456,7 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
                                 resfield.append(res.root)
                                 intensy.append(prob*boltzman*gema)
                                 relev.append(prob*gema)
-                                widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze))
+                                widths.append(Strainwidth(vecci,veccj,res.root,gma,gst,gze,MH))
                         except ValueError:
                             pass
 
