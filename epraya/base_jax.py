@@ -54,7 +54,7 @@ jx.config.update("jax_enable_x64", True)
 
 
 @jaxdatclass
-class JHval(Nostrain):
+class JHval():
     '''
     Container jax-class for hamiltonial's parameters. Must be initialized with a variable like ``Ham``. To change one parameter use the sintaxis ``Ham.S=1/2``.
     
@@ -2245,7 +2245,7 @@ def Calresonant(Hamer,Expe,Nucl='None',diagram=False,hifi=False,ktra=None,info=F
     return Blist2,espectotal,h1,hzex,hzey,hzez,hmw
    
 @jaxdatclass
-class Mjhval(Nostrain):
+class Mjhval():
     '''
     Jax container class for the hamiltonial parameters of  two systems. Must be initialized with a variable like ``Ham``. For the nth-system, it can be change using ``Ham.SN=1/2``.
     
@@ -3568,10 +3568,10 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       SHam.A=np.array(Ham.A)
       SHam.Q=np.array(Ham.Q)
       SHam.D=np.array(Ham.D)
-      SHam.Hstrain=np.array(Hstrain)
-      SHam.gstrain=np.array(gstrain)
-      SHam.Dstrain=np.array(Dstrain)
-      SHam.Astrain=np.array(Astrain)  
+      SHam.Hstrain=np.array(Ham.Hstrain)
+      SHam.gstrain=np.array(Ham.gstrain)
+      SHam.Dstrain=np.array(Ham.Dstrain)
+      SHam.Astrain=np.array(Ham.Astrain)  
       Vary.Hpp=np.array(Vary.Hpp)
       dExp=StaticExp()
       dExp.Points=int(Exp.Points)
@@ -3710,14 +3710,14 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       SHam.Q1,SHam.Q2=np.array(Ham.Q1),np.array(Ham.Q2)
       SHam.D1,SHam.D2=np.array(Ham.D1),np.array(Ham.D2)
       SHam.A1_2,SHam.A2_1,SHam.X1_2=np.array(Ham.A1_2),np.array(Ham.A2_1),np.array(Ham.X1_2)
-      SHam.Hstrain1=np.array(Hstrain1)
-      SHam.gstrain1=np.array(gstrain1)
-      SHam.Dstrain1=np.array(Dstrain1)
-      SHam.Astrain1=np.array(Astrain1)  
-      SHam.Hstrain2=np.array(Hstrain2)
-      SHam.gstrain2=np.array(gstrain2)
-      SHam.Dstrain2=np.array(Dstrain2)
-      SHam.Astrain2=np.array(Astrain2)  
+      SHam.Hstrain1=np.array(Ham.Hstrain1)
+      SHam.gstrain1=np.array(Ham.gstrain1)
+      SHam.Dstrain1=np.array(Ham.Dstrain1)
+      SHam.Astrain1=np.array(Ham.Astrain1)  
+      SHam.Hstrain2=np.array(Ham.Hstrain2)
+      SHam.gstrain2=np.array(Ham.gstrain2)
+      SHam.Dstrain2=np.array(Ham.Dstrain2)
+      SHam.Astrain2=np.array(Ham.Astrain2)  
       Vary.Hpp=np.array(Vary.Hpp)
       dExp=StaticExp()
       dExp.Points=int(Exp.Points)
