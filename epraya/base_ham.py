@@ -233,7 +233,7 @@ class Multham:
     Amix: dict=dcfield(default_factory=dict)
     Xmix: dict=dcfield(default_factory=dict)
     def _parse_attr(self,name):
-        match=re.match(r"^(S|g|I|L|A|Q|D|Bk2|Bk4|Bk6|lc|Hpp|eta|weight|Nucl)(\d+)$",name)
+        match=re.match(r"^(S|g|I|L|A|Q|D|Bk2|Bk4|Bk6|lc|Hpp|eta|weight|Nucl|Hstrain|gstrain|Dstrain|Astrain)(\d+)$",name)
         if match:
             return "single",match.group(1),int(match.group(2))-1
         cross=re.match(r"^(A|X)(\d+)_(\d+)$",name)
@@ -1796,7 +1796,7 @@ def Strainstart(Ham,Exp,dim): #For g, A and D.
             hiperd=np.array([hiper[0],hiper[0],hiper[1]])
         else:
             hiperd=hiper
-    sigH=(hiperd*sigma)/1000.0  # Standar deviation
+    sigH=(hiperd*sigma)/1000.0
     Rmol=Rotationmat(Exp)
     MH=Rmol.T@np.diag(sigH**2)@Rmol
     #Separates in two for the zeeman and the other effects.
@@ -1821,7 +1821,7 @@ def Strainwidth(vi,vj,field,gma,gst,gze,var):
         Derivatives that do not depend on the field (D, E and A) in GHz, shape (n,dim,dim).
     gze : np.array
         Derivatives proportional to the field (g) in GHz/mT for a field along x, y and z, shape (m,3,dim,dim).
-    var : float
+    var : np.array
         Initial strain defined by Hstrain.
         
     Returns
