@@ -1347,12 +1347,12 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
             h1=np.asarray(h1,dtype=complex)
             #Strains of each centre in the product space
             gst,gze=[],[]
-            MH=np.zeros((3,3),dtype=float)
+            HM=np.zeros((3,3),dtype=float)
             for pos,orka in enumerate(elka):
                 gsk,gzk,HMk=Strainstart(Ham.Mulham[orka],Exp.Mexp[orka],dimerq[pos])
                 gst.extend(Kroexpand(op,pos,dimerq) for op in gsk)
                 gze.extend([Kroexpand(op,pos,dimerq) for op in axes] for axes in gzk)
-                MH+=HMk
+                HM+=HMk
             gst=np.array(gst,dtype=complex).reshape(-1,dim,dim)
             gze=np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
             ndir=np.array(Exp.Mexp[0].Fdirection)

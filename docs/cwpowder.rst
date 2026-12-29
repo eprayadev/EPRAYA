@@ -22,6 +22,7 @@ Intensity and resonant fields functions
    Nresina
    Boltfactor
    Caltriangle
+   Caltrianglew
 
 .. list-table::
    :widths: 25 75
@@ -47,6 +48,8 @@ Intensity and resonant fields functions
      - Calculates the Boltzmann distribution for the intensity.
    * - :doc:`epraya.Caltriangle <Caltriangle>`
      - Calculates the contribution of the resonant fields and their intensities in the final spectrum using a barycentral mesh of triangles.
+   * - :doc:`epraya.Caltrianglew <Caltrianglew>`
+     - Same calculation of Caltriangle with a width for each resonance.
 
 
 Line profile functions

@@ -169,7 +169,7 @@ def Nrotate(Hamer,Expe,phi=0):
         #Elist1,Vlis1t=Pretrack(Elist1,Vlist1)
         splines=cubichers(Blist1,Elist1,axis=0)
         Elist2=splines(Blist2)
-        refil,intfil=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2)
+        refil,intfil,_,_=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2,np.zeros((0,dim,dim),dtype=complex),np.zeros((0,dim,dim),dtype=complex),np.zeros((3,3)))
         if len(refil)>0:
             anglexva.extend([theta[ang]]*len(refil))
             fieldy.extend(refil)
@@ -727,7 +727,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         h1=h1+Qii(ix,iy,iz,Ham.Q,dim)
 
     h1=np.asarray(h1,dtype=complex)
-	gst,gze=Strainstart(Ham,Exp,dim)
+    gst,gze,HM=Strainstart(Ham,Exp,dim)
     #Spectrum determination
     espectotal=np.zeros(Exp.Points)
     Blist1=np.linspace(Exp.Frange[0],Exp.Frange[1],500)
@@ -737,7 +737,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         if np.isclose(weight[omega],0):
             continue
         nx,ny,nz=iwas[omega],jwas[omega],kwas[omega]
-        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta,gst,gze)
+        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta,gst,gze,HM)
         ttdo.append(currenttdo)
     with threadpool_limits(limits=1,user_api='blas'):
         partresult=Parallel(n_jobs=-3,backend="loky")(delayed(Omegaparal)(t) for t in ttdo)
@@ -748,8 +748,8 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
         mtrans=max([len(res[0]) for res in partresult])
     allres=np.zeros((nodes,mtrans),dtype=np.float64)
     allint=np.zeros((nodes,mtrans),dtype=np.float64)
-	allwid=np.zeros((nodes,mtrans),dtype=np.float64)
-	labels=np.full((nodes,mtrans),np.iinfo(np.int64).max,dtype=np.int64)
+    allwid=np.zeros((nodes,mtrans),dtype=np.float64)
+    labels=np.full((nodes,mtrans),np.iinfo(np.int64).max,dtype=np.int64)
     ntrans=np.zeros(nodes,dtype=np.int32)
     for ide,(Bv,Iv,Lv,Wv) in enumerate(partresult):
         na=len(Bv)
@@ -757,24 +757,24 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
             allres[ide,:na]=Bv
             allint[ide,:na]=Iv
             labels[ide,:na]=Lv
-			allwid[ide,:na]=Wv
+            allwid[ide,:na]=Wv
     Bmin=Exp.Frange[0]
     dB=(Exp.Frange[1]-Exp.Frange[0])/(Exp.Points-1)
     if not np.any(allwid):
-       sketch=np.zeros(Exp.Points)
-       Caltriangle(sketch,Bmin,dB,allres,allint,labels,hulk,weight)
-       #Convolution of the function to create the derivated spectrum
-       espectotal=Voigtconv(sketch,dB,Ham.Hpp)
-       return espac1,espectotal
-    #A line much wider than the field range is flat, so the widths are limited to three times the range
-    allwid=np.minimum(allwid,3.0*(Exp.Frange[1]-Exp.Frange[0]))
-    step=1.1
-    first=0.25*dB
-    rows=max(int(np.ceil(np.log(np.max(allwid)/first)/np.log(step))),0)+1
-    widths=np.concatenate(([0.0],first*step**np.arange(rows)))
-    sketch=np.zeros((len(widths),Exp.Points))
-    Caltrianglew(sketch,widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight)
-    espectotal=Voigtconv(sketch,dB,Ham.Hpp,widths)
+        sketch=np.zeros(Exp.Points)
+        Caltriangle(sketch,Bmin,dB,allres,allint,labels,hulk,weight)
+        #Convolution of the function to create the derivated spectrum
+        espectotal=Voigtconv(sketch,dB,Ham.Hpp)
+    else:
+        #A line much wider than the field range is flat, so the widths are limited to three times the range
+        allwid=np.minimum(allwid,3.0*(Exp.Frange[1]-Exp.Frange[0]))
+        step=1.1
+        first=0.25*dB
+        rows=max(int(np.ceil(np.log(np.max(allwid)/first)/np.log(step))),0)+1
+        widths=np.concatenate(([0.0],first*step**np.arange(rows)))
+        sketch=np.zeros((len(widths),Exp.Points))
+        Caltrianglew(sketch,widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight)
+        espectotal=Voigtconv(sketch,dB,Ham.Hpp,widths)
     if is_notebook():
         #Rotations
         direct=[]
@@ -802,7 +802,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
             Elist3,Vlist3,h2=Padaptarray(Blist3,h1,hzex,hzey,hzez,nx,ny,nz)
             splines=cubichers(Blist3,Elist3,axis=0)
             Elist4=splines(Blist4)
-            refil,intfil=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2)
+            refil,intfil,_,_=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2,np.zeros((0,dim,dim),dtype=complex),np.zeros((0,dim,dim),dtype=complex),np.zeros((3,3)))
             if ang==0: 
                 ZElist=Elist3
                 ZVlist=Vlist3
@@ -1007,7 +1007,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
                 Elist3,Vlist3,h2=Padaptarray(Blist3,h1,hzex,hzey,hzez,nx,ny,nz)
                 splines=cubichers(Blist3,Elist3,axis=0)
                 Elist4=splines(Blist4)
-                refil,intfil=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2)
+                refil,intfil,_,_=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2,np.zeros((0,dim,dim),dtype=complex),np.zeros((0,dim,dim),dtype=complex),np.zeros((3,3)))
                 if ang==0: 
                     ZElist=Elist3
                     ZVlist=Vlist3
@@ -1173,7 +1173,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
                 Elist3,Vlist3,h2=Padaptarray(Blist3,h1,hzex,hzey,hzez,nx,ny,nz)
                 splines=cubichers(Blist3,Elist3,axis=0)
                 Elist4=splines(Blist4)
-                refil,intfil=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2)
+                refil,intfil,_,_=Nresina(Blist4,Blist3,Elist4,Vlist3,dim,Exp.Freq,isx,isy,isz,nx,ny,nz,Exp.Temperature,h2,np.zeros((0,dim,dim),dtype=complex),np.zeros((0,dim,dim),dtype=complex),np.zeros((3,3)))
                 if ang==0: 
                     ZElist=Elist3
                     ZVlist=Vlist3

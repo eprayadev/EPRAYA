@@ -53,8 +53,17 @@ from jax.scipy.linalg import expm as jexpm
 jx.config.update("jax_enable_x64", True)
 
 
+class Nostrain:
+    '''
+    Base of the jax-containers. The strains are only calculated by the numpy functions, so they are refused here instead of being ignored.
+    '''
+    def __setattr__(self,name,value):
+        if name.startswith(("gstrain","Dstrain","Astrain","Hstrain")):
+            raise NotImplementedError(f"{name} is not available in the jax functions. Use epr.Start() with Powder, Eresonant, Mulpol or Music.")
+        object.__setattr__(self,name,value)
+
 @jaxdatclass
-class JHval:
+class JHval(Nostrain):
     '''
     Container jax-class for hamiltonial's parameters. Must be initialized with a variable like ``Ham``. To change one parameter use the sintaxis ``Ham.S=1/2``.
     
@@ -744,9 +753,9 @@ def Jchaframe(Ham,Exp):
     Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0)
     '''
     Ham=JConvtarray(Ham)
-    tA=jxn.eye(3)*Ham.A
+    tA=Ham.A if jxn.ndim(Ham.A)==2 else jxn.eye(3)*Ham.A
     tQ=jxn.eye(3)*Ham.Q
-    tg=jxn.eye(3)*Ham.g
+    tg=Ham.g if jxn.ndim(Ham.g)==2 else jxn.eye(3)*Ham.g
     D2s=jxn.asarray([-Ham.D[0]/3+Ham.D[1],-Ham.D[0]/3-Ham.D[1],2*Ham.D[0]/3])
     tD=jxn.eye(3)*D2s
     rot=JRotationmat(Exp)
@@ -895,7 +904,7 @@ def JConvtarray(Ham):
 def JStevensO(ssx,ssy,ssz,s,Ham,dim):
     '''
     Expanded Stevens operators following the rule k<=2s and the definition by Rudowicz and Chung. Variable Ham.Bk2 takes precedence over Ham.D, so if both are defined, only the value of Ham.Bk2 is used.
-	
+    
     Parameters
     ----------
     
@@ -1228,7 +1237,7 @@ def JVoigtp(sketch,dB,Hpp):
     sketch : jax.np.array
         Initial sketch of the spectrum.
     dB : float
-		Differential of field for convolution.
+        Differential of field for convolution.
     Hpp : list
         Peak to peak distance in mT, for gaussian and lorentzian profiles.
     
@@ -1455,14 +1464,14 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
     
     Returns
     -------
-	
+    
     ffres : jax.np.array 
         List of the resonant fields of the system.
     ffint : jax.np.array 
         List of the intensity of the spectrum, evaluated in the resonant fields.
     ntrans : jax.np.array
         Zero dimensional array with the number of possible transitions related to the resonant fields.
-	labels : jxn.array
+    labels : jxn.array
         Identity of each resonance: pair of levels, number of resonances of the pair and position among them. The empty places have the maximum integer.
     '''
     iidx,jidx=jxn.triu_indices(dim,k=1)
@@ -1679,7 +1688,7 @@ def JPowder(Hamer,Expe,Nucl='None',M=70,graph=True,ktra=None,ndev=None):
     ktra : float
         Reference value of number of transitions.
     ndev : int
-	Number of devices to use in the simulation.    
+    Number of devices to use in the simulation.    
 
     Returns
     -------
@@ -1765,7 +1774,7 @@ def JCalpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk,Nucl='None',hifi=False,ktra
     ktra : float
         Reference value of number of transitions.
     ndev : int
-	Number of devices to use in the simulation.
+    Number of devices to use in the simulation.
     info : Bool
         Variable to pass the number of transitions.
 
@@ -1889,7 +1898,7 @@ def Jorientblocks(P,iwas,jwas,kwas,dim,hifi=False,ktra=None,ndev=None):
     '''
     ndev=jx.local_device_count() if ndev is None else int(ndev)
     #Block size: max 32, min 8, for approx 3 GB
-	#On GPU, batched eigh fails above 10000 matrices for dim>32
+    #On GPU, batched eigh fails above 10000 matrices for dim>32
     csize=int(np.clip(3e9/ndev//(500*(2.2*dim**2*16+20*dim*8)),8,32))
     if jx.default_backend()=='gpu' and dim>32:
         csize=min(csize,12)
@@ -2236,7 +2245,7 @@ def Calresonant(Hamer,Expe,Nucl='None',diagram=False,hifi=False,ktra=None,info=F
     return Blist2,espectotal,h1,hzex,hzey,hzez,hmw
    
 @jaxdatclass
-class Mjhval:
+class Mjhval(Nostrain):
     '''
     Jax container class for the hamiltonial parameters of  two systems. Must be initialized with a variable like ``Ham``. For the nth-system, it can be change using ``Ham.SN=1/2``.
     
@@ -2515,8 +2524,8 @@ def JMulpol(maham,Expe,Nucl1='None',Nucl2='None',M=70,graph=True,hifi=False,ktra
     ktra : float
         Reference value of number of transitions.
     ndev : int
-		Number of devices
-		
+        Number of devices
+        
     Returns
     -------
     
@@ -2590,8 +2599,8 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
     ktra : float
         Reference value of number of transitions.
     ndev : int
-		Number of devices
-	
+        Number of devices
+    
     Returns
     -------
     
@@ -2679,7 +2688,7 @@ def Jcalmulta(maham,Expe,Nucl1='None',Nucl2='None',M=70,hifi=False,ktra=None,nde
         hzex+=jxn.kron(hzex1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzex2)
         hzey+=jxn.kron(hzey1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzey2)
         hzez+=jxn.kron(hzez1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzez2)
-		#Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
+        #Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
         uno,dos=jxn.eye(dim1,dtype=complex),jxn.eye(dim2,dtype=complex)
         def Injt(ope,ds,di,centro):
             ope=jxn.kron(jxn.kron(jxn.eye(ds,dtype=complex),ope),jxn.eye(di,dtype=complex))
@@ -2975,7 +2984,7 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
         hzex+=jxn.kron(hzex1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzex2)
         hzey+=jxn.kron(hzey1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzey2)
         hzez+=jxn.kron(hzez1,jxn.eye(dim2,dtype=complex))+jxn.kron(jxn.eye(dim1,dtype=complex),hzez2)
-		#Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
+        #Operators of each centre embedded in the product space (S1 x I1) x (S2 x I2)
         uno,dos=jxn.eye(dim1,dtype=complex),jxn.eye(dim2,dtype=complex)
         def Injt(ope,ds,di,centro):
             ope=jxn.kron(jxn.kron(jxn.eye(ds,dtype=complex),ope),jxn.eye(di,dtype=complex))
@@ -2997,7 +3006,6 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
             h1=h1+JLorbit(sx2,sy2,sz2,Ham2.lc,dim,Ham2.L)
         if Ham1.I!=0:
             h1=h1+Bilin(Sj1,Ham1.A,Ij1)+Bilin(Ij1,Ham1.Q,Ij1)
-            h1=h1+JQii(ix1,iy1,iz1,Ham1.Q,dim)
             gnk=gnfactor(Nucl1)
             nhzex=jxn.asarray(betan*JNhze(Ham1.I,ix1,iy1,iz1,dim1,gnk,[1,0,0]),dtype=complex)
             nhzey=jxn.asarray(betan*JNhze(Ham1.I,ix1,iy1,iz1,dim1,gnk,[0,1,0]),dtype=complex)
@@ -3007,7 +3015,6 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
             hzez-=jxn.kron(nhzez,jxn.eye(dim2,dtype=complex))
         if Ham2.I!=0:
             h1=h1+Bilin(Sj2,Ham2.A,Ij2)+Bilin(Ij2,Ham2.Q,Ij2)
-            h1=h1+JQii(ix2,iy2,iz2,Ham2.Q,dim)
             gnk=gnfactor(Nucl2)
             nhzex=jxn.asarray(betan*JNhze(Ham2.I,ix2,iy2,iz2,dim2,gnk,[1,0,0]),dtype=complex)
             nhzey=jxn.asarray(betan*JNhze(Ham2.I,ix2,iy2,iz2,dim2,gnk,[0,1,0]),dtype=complex)
@@ -3352,7 +3359,7 @@ def BuildresJax2(pravals,Ham,Exp,expr,Vary,mode,method,success=True,message='',i
         Blis,espc=JMulpol(Hat,Exp,Nucl1,Nucl2,M=M,graph=False,hifi=True,ktra=1000)
     else:
         Blis,espc=JMusic(Hat,Exp,Nucl1,Nucl2,graph=False,hifi=True)
-    residuals=Residualsjax2(pflat,unrav,Ham,Exp,expr,mode)
+    residuals=Residualsjax2(pflat,unrav,Ham,Exp,expr,mode,Nucl1,Nucl2,M)
     pj=jxn.array(pflat)
     jac=jx.jit(lambda p,t: jx.jvp(lambda q: Residualsjax2(q,unrav,Ham,Exp,expr,mode,Nucl1,Nucl2,M),(p,),(t,))[1])
     J=np.column_stack([np.asarray(jac(pj,jxn.zeros_like(pj).at[i].set(1.0))) for i in range(len(pj))])
@@ -3423,11 +3430,11 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
     gtoler : float
         Relative tolerance of the projected gradient norm with respect to the error. Default is 1e-5.
     Nucl: str
-	Isotope for the simulation of system.
+    Isotope for the simulation of system.
     Nucl1: str
-	First isotope for the simulation of the multisystem.
+    First isotope for the simulation of the multisystem.
     Nucl2: str
-	Second isotope for the simulation of the multisystem.
+    Second isotope for the simulation of the multisystem.
 
     Returns
     -------
@@ -3527,7 +3534,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       if mode=='p':
           iwas,jwas,kwas,weight,hulk=Delaunay(Exp,M,Hamer)
           iwas,jwas,kwas,weight,hulk=jxn.array(iwas),jxn.array(jwas),jxn.array(kwas),jxn.array(weight),jxn.array(hulk)
-	  
+      
       SHam=StaticHam()
       SHam.S=float(Ham.S)
       SHam.I=float(Ham.I)
@@ -3611,12 +3618,12 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
           while step<(maximal):
               prev=(param,state)
               param,state,error,gnorm,nmax=updatenext(param,state,expr,K)
-	      #K to low for the fit
+          #K to low for the fit
               if float(nmax)>K:                         
                   K=int(np.ceil(float(nmax)*1.5))+4
                   param,state=prev
                   continue
-			  if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
+              if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
                   raise FloatingPointError(f'The error or its gradient is not finite at step {step+1}. Check the initial parameters and the ranges in Vary.')
               if error<eps or gnorm<(gtoler)*error:
                   converged=True
@@ -3632,7 +3639,7 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
           Hat,praval=Fromsigtophy(param,Ham,Vary)
           Showparam(param,Vary)
           fitres,Blis=BuildresJax(praval,Hat,Exp,expr,Vary,mode,method='Adam',iwas=iwas,jwas=jwas,kwas=kwas,weight=weight,hulk=hulk,
-                                success=False,message='Interrupted by user',iterations=step,K=K)
+                                success=False,message='Interrupted by user',iterations=step,K=K,Nucl=Nucl)
           result['Ham']=fitres.Ham
           result['fit']=fitres
           print(f"\nchi2 = {fitres.chi2:.5e} | chi2 residual = {fitres.redchi2:.5e}")
@@ -3764,8 +3771,8 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
       try:
           while step<(maximal):
               param,state,error,gnorm=updatenext(param,state,expr)
-			  if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
-				  raise FloatingPointError(f'The error or its gradient is not finite at step {step+1}. Check the initial parameters and the ranges in Vary.')
+              if not (np.isfinite(float(error)) and np.isfinite(float(gnorm))):
+                  raise FloatingPointError(f'The error or its gradient is not finite at step {step+1}. Check the initial parameters and the ranges in Vary.')
               if error<eps or gnorm<(gtoler)*error:
                   converged=True
                   break

@@ -1000,7 +1000,8 @@ def chaframe(Ham,Exp):
     A=array([0, 0, 0]), Q=[0.5, 10.0, 0], D=array([0, 0]),
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None')
+    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
     Hval(S=0.5, g=array([[ 2.16906535,  0.162221  ,  0.20332735],
     [ 0.162221  ,  2.722244  , -0.09966912],
     [ 0.20332735, -0.09966912,  2.375075  ]]), I=0.0, L=0.0,
@@ -1010,13 +1011,14 @@ def chaframe(Ham,Exp):
     D=array([[0., 0., 0.], [0., 0., 0.],[0., 0., 0.]]),
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None')
+    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
     '''
     Ham=Convtarray(Ham)
     D2s=np.asarray([-Ham.D[0]/3+Ham.D[1],-Ham.D[0]/3-Ham.D[1],2*Ham.D[0]/3])
-    tA=np.eye(3)*Ham.A
+    tA=Ham.A if np.ndim(Ham.A)==2 else np.eye(3)*Ham.A     # full (3,3) tensors are kept as given
     tQ=np.eye(3)*Ham.Q
-    tg=np.eye(3)*Ham.g
+    tg=Ham.g if np.ndim(Ham.g)==2 else np.eye(3)*Ham.g
     tD=np.eye(3)*D2s
     rot=Rotationmat(Exp)
     A1=(Rotmatrix(Exp.Aframe[0],Exp.Aframe[1],Exp.Aframe[2])@rot).T@tA@((Rotmatrix(Exp.Aframe[0],Exp.Aframe[1],Exp.Aframe[2]))@rot)
@@ -1784,7 +1786,7 @@ def Strainstart(Ham,Exp,dim): #For g, A and D.
         gst.append(np.kron(SDS,np.eye(int(dim/SDS.shape[0])))/1000)
     hiper=np.atleast_1d(np.asarray(Ham.Hstrain,dtype=float))
     if not np.any(hiper):
-        MH=np.zeros((3,3),dtype=float)
+        hiperd=np.zeros(3)
     else:
         if hiper.ndim!=1 or len(hiper) not in (1,2,3):
             raise ValueError("Wrong number of values in Hval.Hstrain, expected 1, 2 or 3.")
