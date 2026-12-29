@@ -115,7 +115,7 @@ class Hval:
     Q=array([0, 0, 0]), D=array([0, 0]), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    lc=0.0, Hpp=array([0.0, 0.0]), eta=0.5, weight=0.0, Nucl='None',
     Hstrain=[0, 0, 0], gstrain=[0, 0, 0], Dstrain=[0, 0], Astrain=[0, 0, 0])
     '''
     S: Union[float,int]=1/2   # Spin
@@ -129,7 +129,7 @@ class Hval:
     Bk4: Union[list[float], float]=dcfield(default_factory=lambda:[0,0,0,0,0,0,0,0,0])
     Bk6: Union[list[float], float]=dcfield(default_factory=lambda:[0,0,0,0,0,0,0,0,0,0,0,0,0])
     lc: float=0.0                          # Spin-orbit interaction constant
-    Hpp: List=dcfield(default_factory=lambda:np.array([0,1]))
+    Hpp: List=dcfield(default_factory=lambda:np.array([0.0,0.0]))
     eta: float=0.5
     weight: float=0.0
     Nucl: str='None'
@@ -211,7 +211,7 @@ class Multham:
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
     lc=0.0, Hpp=array([0, 1]), eta=0.5, 
-    weight=0.0, Nucl='None', Hstrain=[0, 0, 0]
+    weight=0.0, Nucl='None', Hstrain=[0, 0, 0],
     gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0]), 
     Hval(S=2, g=[2.003, 1.8, 1.5], I=1, L=0.0, 
     A=array([0, 0, 0]), Q=array([0, 0, 0]), 
@@ -219,17 +219,14 @@ class Multham:
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
     lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, 
-    Nucl='None', gstrain=[0, 0, 0], Dstrain=[0, 0], 
+    Nucl='None', Hstrain=[0, 0, 0],
+    gstrain=[0, 0, 0], Dstrain=[0, 0], 
     Astrain=[0, 0, 0])], Amix={(0, 1): 
     array([200, 300, 200])}, 
     Xmix={(0, 1): array([ 500, 1000,  500])})
 
     '''
     Mulham: List[Hval]=dcfield(default_factory=list)
-    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
-    gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
-    Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
-    Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
     Amix: dict=dcfield(default_factory=dict)
     Xmix: dict=dcfield(default_factory=dict)
     def _parse_attr(self,name):
