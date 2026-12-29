@@ -1782,8 +1782,25 @@ def Strainstart(Ham,Exp,dim): #For g, A and D.
     for T in map(framerotate(Exp.Dframe),tD):
         SDS=sum(T[a,b]*(ha@hb) for a,ha in enumerate((sx,sy,sz)) for b,hb in enumerate((sx,sy,sz)))
         gst.append(np.kron(SDS,np.eye(int(dim/SDS.shape[0])))/1000)
+    hiper=np.atleast_1d(np.asarray(Ham.Hstrain,dtype=float))
+    if not np.any(hiper):
+        MH=np.zeros((3,3),dtype=float)
+    else:
+        if hiper.ndim!=1 or len(hiper) not in (1,2,3):
+            raise ValueError("Wrong number of values in Hval.Hstrain, expected 1, 2 or 3.")
+        if np.any(hiper<0) or not np.all(np.isfinite(hiper)):
+            raise ValueError("The widths in Hval.Hstrain must be positive.")
+        if len(hiper)==1:
+            hiperd=np.array([hiper[0],hiper[0],hiper[0]])
+        elif len(hiper)==2:
+            hiperd=np.array([hiper[0],hiper[0],hiper[1]])
+        else:
+            hiperd=hiper
+    sigH=(hiperd*sigma)/1000.0  # Standar deviation
+    Rmol=Rotationmat(Exp)
+    MH=Rmol.T@np.diag(sigH**2)@Rmol
     #Separates in two for the zeeman and the other effects.
-    return np.array(gst,dtype=complex).reshape(-1,dim,dim),np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
+    return np.array(gst,dtype=complex).reshape(-1,dim,dim),np.array(gze,dtype=complex).reshape(-1,3,dim,dim),MH
 
 def Strainwidth(vi,vj,field,gma,gst,gze,var):
     '''
