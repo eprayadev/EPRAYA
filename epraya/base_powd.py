@@ -617,7 +617,8 @@ def Nresina(Blist,Blist2,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,h2,gst,gz
         Derivatives of the hamiltonian that do not depend on the field.
     gze : np.array
         Derivatives proportional to the field, already multiplied by the direction of the field.
-		
+	MH : np.array
+	   Contribution of the hiperfine strain.
     Returns
     -------
     resfield : list
@@ -681,7 +682,7 @@ def Nresina(Blist,Blist2,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,h2,gst,gz
                         resfield.append(res)
                         intensy.append(prob*boltzman*gema)
 			            #First order width perturbations due to the strains
-                        var=0.0
+                        var=(nx*(MH[0,0]*nx+MH[0,1]*ny+MH[0,2]*nz)+ny*(MH[1,0]*nx+MH[1,1]*ny+MH[1,2]*nz)+nz*(MH[2,0]*nx+MH[2,1]*ny+MH[2,2]*nz))
                         for p in range(gst.shape[0]):
                             var+=np.real(np.dot(np.conj(vjk),np.dot(gst[p],vjk))-np.dot(np.conj(vik),np.dot(gst[p],vik)))**2
                         for p in range(gze.shape[0]):
@@ -750,7 +751,9 @@ def Omegaparal(args):
         Derivatives of the hamiltonian that do not depend on the field.
     gze : np.array
         Derivatives proportional to the field, already multiplied by the direction of the field.
-	
+	MH : np.array
+	   Contribution of the hiperfine strain.
+	   
     Returns
     -------
     
@@ -763,13 +766,13 @@ def Omegaparal(args):
     widths : np.array
         Standard deviations in mT of the gaussian lines due to the strains.		
     '''
-    (nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Freq,Temp,isx,isy,isz,eta,gst,gze)=args
+    (nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Freq,Temp,isx,isy,isz,eta,gst,gze,MH)=args
     Elist1,Vlist1,h2=Padaptarray(Blist1,h1,hzex,hzey,hzez,nx,ny,nz)
     #Elist1,Vlist1=Pretrack(Elist1,Vlist1)
     splines=cubichers(Blist1,Elist1,axis=0)
     Elist2=splines(Blist2)
 	gzn=nx*gze[:,0]+ny*gze[:,1]+nz*gze[:,2]
-    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h2,gst,gze)
+    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h2,gst,gze,MH)
     if len(resfield)>0:
         allesint=np.array(intensy,dtype=np.float64)
         resfield=np.array(resfield,dtype=np.float64)
@@ -1159,7 +1162,7 @@ def Calpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk):
 
     h1=np.asarray(h1,dtype=complex)
 	#Strain
-	gst,gze=Strainstart(Ham,Exp,dim)
+	gst,gze,HM=Strainstart(Ham,Exp,dim)
     espectotal=np.zeros(Exp.Points)
     Blist1=np.linspace(Exp.Frange[0],Exp.Frange[1],500)
     Blist2=np.linspace(Exp.Frange[0],Exp.Frange[1],Exp.Points)
@@ -1168,7 +1171,7 @@ def Calpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk):
         if np.isclose(weight[omega],0):
             continue
         nx,ny,nz=iwas[omega],jwas[omega],kwas[omega]
-        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta,gst,gze)
+        currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Freq,Exp.Temperature,isx,isy,isz,eta,gst,gze,HM)
         ttdo.append(currenttdo)
     with threadpool_limits(limits=1,user_api='blas'):
         partresult=Parallel(n_jobs=-3,backend="loky")(delayed(Omegaparal)(t) for t in ttdo)
@@ -1402,10 +1405,12 @@ def Mulpol(Hamer,Expe,M=70,graph=True):
             h1=np.asarray(h1,dtype=complex)
 			#Strains of each centre in the product space
             gst,gze=[],[]
+			MH=np.zeros((3,3),dtype=float)
             for pos,orka in enumerate(elka):
-                gsk,gzk=Strainstart(Ham.Mulham[orka],Exp.Mexp[orka],dimerq[pos])
+                gsk,gzk,MHk=Strainstart(Ham.Mulham[orka],Exp.Mexp[orka],dimerq[pos])
                 gst.extend(Kroexpand(op,pos,dimerq) for op in gsk)
                 gze.extend([Kroexpand(op,pos,dimerq) for op in axes] for axes in gzk)
+				MH+=MHk
             gst=np.array(gst,dtype=complex).reshape(-1,dim,dim)
             gze=np.array(gze,dtype=complex).reshape(-1,3,dim,dim)
             #For the total magnetic moment of the system
@@ -1447,7 +1452,7 @@ def Mulpol(Hamer,Expe,M=70,graph=True):
                 if np.isclose(weight[omega],0):
                     continue
                 nx,ny,nz=iwas[omega],jwas[omega],kwas[omega]
-                currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Mexp[0].Freq,Exp.Mexp[0].Temperature,stodx,stody,stodz,Ham.Mulham[0].eta,gst,gze)
+                currenttdo=(nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Exp.Mexp[0].Freq,Exp.Mexp[0].Temperature,stodx,stody,stodz,Ham.Mulham[0].eta,gst,gze,MH)
                 ttdo.append(currenttdo)
             with threadpool_limits(limits=1,user_api='blas'):
                 partresult=Parallel(n_jobs=-3,backend="loky")(delayed(Betaparal)(t) for t in ttdo)
@@ -1573,7 +1578,9 @@ def Betaparal(args):
         Derivatives of the hamiltonian of the strains that do not depend on the field, from Strainops.
     gze : np.array
         Derivatives of the hamiltonian of the strains proportional to the field, from Strainops.
-		
+    MH : np.array
+	   Contribution of the hiperfine strain.
+	   
     Returns
     -------
     
@@ -1586,7 +1593,7 @@ def Betaparal(args):
 	widths : np.array
         Standard deviations in mT of the gaussian lines due to the strains.
     '''
-    (nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Freq,Temp,isx,isy,isz,eta)=args
+    (nx,ny,nz,Blist1,Blist2,h1,hzex,hzey,hzez,dim,Freq,Temp,isx,isy,isz,eta,gst,gze,MH)=args
     nBlist=Blist1[:,np.newaxis,np.newaxis]
     h4=nx*hzex+ny*hzey+nz*hzez
     hzet=h4[np.newaxis,:,:]
@@ -1594,7 +1601,7 @@ def Betaparal(args):
     Elist1,Vlist1=np.linalg.eigh(h3)
     splines=cubichers(Blist1,Elist1,axis=0)
     Elist2=splines(Blist2)
-    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h4,gst,gzn)
+    resfield,intensy,labels,widths=Nresina(Blist2,Blist1,Elist2,Vlist1,dim,Freq,isx,isy,isz,nx,ny,nz,Temp,h4,gst,gzn,MH)
     if len(resfield)>0:
         allesint=np.array(intensy,dtype=np.float64)
         resfield=np.array(resfield,dtype=np.float64)
