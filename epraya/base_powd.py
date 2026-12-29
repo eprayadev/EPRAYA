@@ -995,6 +995,7 @@ def Powder(Hamer,Expe,M=70,graph=True):  #Method ASG
        :alt: Plot of the Powder function
        :align: center
     '''
+    Checkwidth(Hamer)
     iwas,jwas,kwas,weight,hulk=Delaunay(Expe,M,Hamer)
     Bfield,Intensity=Calpowder(Hamer,Expe,iwas,jwas,kwas,weight,hulk)
     if graph:
@@ -1267,6 +1268,7 @@ def Mulpol(Hamer,Expe,M=70,graph=True):
        :alt: Plot of the Mulpol function
        :align: center
     '''
+    Checkwidth(Hamer)
     Ham=deepcopy(Hamer)
     iwas,jwas,kwas,weight,hulk=Delaunay(Expe,M,Hamer)
     numberes=len(Ham.Mulham)

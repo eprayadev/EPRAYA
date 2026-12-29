@@ -56,7 +56,7 @@ def is_notebook():
     except NameError:                             
         return False
 
-#For spelilng mistakes        
+
 class Checkname:
     '''
     Base of the containers of the hamiltonian. A parameter written with other capital letters, like gStrain, gives an error instead of being ignored.
@@ -68,30 +68,6 @@ class Checkname:
                     raise AttributeError(f"'{name}' is not a parameter of the hamiltonian. Did you mean '{right}'?")
         super().__setattr__(name,value)
 
-#FUnction in case the user forgot to put a Hpp or strain.
-def Checkwidth(Ham):
-    '''
-    Warns if Hpp and all the strains are zero. The lines of that spectrum have no width, so its shape only depends on the number of points.
-    
-    Parameters
-    ----------
-
-   
-    Ham : Class
-        Container for the hamiltonian parameters of the system, of one or several centres, for the numpy or the jax functions.
-    '''
-    centres=getattr(Ham,"Mulham",[Ham])
-    given=[centres[0].Hpp]
-    for centre in centres:
-        given+=[getattr(centre,name+k,0) for name in ("Hstrain","gstrain","Dstrain","Astrain") for k in ("","1","2")]
-    try:
-        given=any(np.any(np.asarray(val,dtype=float)) for val in given)
-    except TypeError:
-        #Values traced by jax inside a fit
-        return
-    if not given:
-        warnings.warn("Hpp and the strains are zero, so the lines have no width and the spectrum is not reliable. Give a value to Hpp or to a strain.",stacklevel=3)
-        
 @dataclass
 class Hval(Checkname):
     '''
@@ -130,7 +106,7 @@ class Hval(Checkname):
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
     Hstrain : array_like
-        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+        Full width at half maximum, in MHz, of a gaussian broadening that depends only on the orientation, along x, y and z of the molecular frame. For example, due to hyperfine couplings that are not resolved.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Dstrain : array_like or float
@@ -168,7 +144,7 @@ class Hval(Checkname):
     eta: float=0.5
     weight: float=0.0
     Nucl: str='None'
-    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the broadening that depends on the orientation
     gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
     Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
     Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
@@ -214,7 +190,7 @@ class Multham:
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
     Hstrain : array_like
-        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+        Full width at half maximum, in MHz, of a gaussian broadening that depends only on the orientation, along x, y and z of the molecular frame. For example, due to hyperfine couplings that are not resolved.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Dstrain : array_like or float
@@ -245,7 +221,7 @@ class Multham:
     D=array([0, 0]), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=array([0, 1]), eta=0.5, 
+    lc=0.0, Hpp=array([0.0, 0.0]), eta=0.5, 
     weight=0.0, Nucl='None', Hstrain=[0, 0, 0],
     gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0]), 
     Hval(S=2, g=[2.003, 1.8, 1.5], I=1, L=0.0, 
@@ -253,7 +229,7 @@ class Multham:
     D=array([0, 0]), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, 
+    lc=0.0, Hpp=array([0.0, 0.0]), eta=0.5, weight=0.0, 
     Nucl='None', Hstrain=[0, 0, 0],
     gstrain=[0, 0, 0], Dstrain=[0, 0], 
     Astrain=[0, 0, 0])], Amix={(0, 1): 
@@ -314,6 +290,10 @@ class Multham:
                 if attr=="X":
                     self.Xmix[akey]=np.array(value)
                 return
+        #A known parameter with other capital letters, without the number of the center or with one that doesn't exist
+        for right in Hval.__dataclass_fields__:
+            if re.fullmatch(right+r"\d*",name,re.IGNORECASE):
+                raise AttributeError(f"'{name}' is not a parameter of the {len(self.Mulham)} centers. Write '{right}1' for the first one, '{right}2' for the second one, etc.")
         super().__setattr__(name,value)
 
 @dataclass
@@ -640,7 +620,7 @@ def Start(num=1):
     Q=array([0, 0, 0]), D=array([0, 0]), Bk2=[0, 0, 0, 0, 0],
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None'),
+    lc=0.0, Hpp=array([0.0, 0.0]), eta=0.5, weight=0.0, Nucl='None'),
     Eco(Freq=9.433, Points=4096, Temperature=295.15,
     Fdirection=[0, 0, 1], Mwdirection=[1, 0, 0], 
     Frange=[0, 1], Sampleframe=[0, 0, 0], Molframe=[0, 0, 0], 
@@ -1032,7 +1012,7 @@ def chaframe(Ham,Exp):
     A=array([0, 0, 0]), Q=[0.5, 10.0, 0], D=array([0, 0]),
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    Hpp=array([0.0, 0.0]), eta=0.5, weight=0.0, Nucl='None',
     gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
     Hval(S=0.5, g=array([[ 2.16906535,  0.162221  ,  0.20332735],
     [ 0.162221  ,  2.722244  , -0.09966912],
@@ -1043,7 +1023,7 @@ def chaframe(Ham,Exp):
     D=array([[0., 0., 0.], [0., 0., 0.],[0., 0., 0.]]),
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=array([0, 1]), eta=0.5, weight=0.0, Nucl='None',
+    Hpp=array([0.0, 0.0]), eta=0.5, weight=0.0, Nucl='None',
     gStrain=[0, 0, 0], DStrain=[0, 0], AStrain=[0, 0, 0])
     '''
     Ham=Convtarray(Ham)
@@ -1749,6 +1729,28 @@ def Mfieldframe(vectors,direction,Sval,Ival,dimerq,Kroexpand):
 
     R=expm(-1j*theta*(u[0]*J1+u[1]*J2+u[2]*J3))
     return R.conj().T@vectors
+
+def Checkwidth(Ham):
+    '''
+    Warns if Hpp and all the strains are zero. The lines of that spectrum have no width, so its shape only depends on the number of points.
+    
+    Parameters
+    ----------
+   
+    Ham : Class
+        Container for the hamiltonian parameters of the system, of one or several centres, for the numpy or the jax functions.
+    '''
+    centres=getattr(Ham,"Mulham",[Ham])
+    given=[centres[0].Hpp]
+    for centre in centres:
+        given+=[getattr(centre,name+k,0) for name in ("Hstrain","gstrain","Dstrain","Astrain") for k in ("","1","2")]
+    try:
+        given=any(np.any(np.asarray(val,dtype=float)) for val in given)
+    except TypeError:
+        #Values traced by jax inside a fit
+        return
+    if not given:
+        warnings.warn("Hpp and the strains are zero, so the lines have no width and the spectrum is not reliable. Give a value to Hpp or to a strain.",stacklevel=3)
 
 def Strainstart(Ham,Exp,dim): #For g, A and D.
     '''

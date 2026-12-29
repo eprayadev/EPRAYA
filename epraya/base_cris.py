@@ -399,6 +399,7 @@ def Eresonant(Hamer,Expe,graph=True,table=True,relevance=1e-4,Mcolor=True):  #Fu
        :align: center
 
     '''
+    Checkwidth(Hamer)
     Ham=deepcopy(Hamer)
     Exp=deepcopy(Expe)
     ndir=np.asarray(Exp.Fdirection,dtype=float)
@@ -1198,6 +1199,7 @@ def Music(Hamer,Exper,graph=True,table=True,relevance=1e-4):
        :alt: Plot of the Music function
        :align: center
     '''
+    Checkwidth(Hamer)
     Ham=deepcopy(Hamer)
     numberes=len(Ham.Mulham)
     for inka in range(0,numberes):

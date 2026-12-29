@@ -54,7 +54,7 @@ jx.config.update("jax_enable_x64", True)
 
 
 @jaxdatclass
-class JHval():
+class JHval(Checkname):
     '''
     Container jax-class for hamiltonial's parameters. Must be initialized with a variable like ``Ham``. To change one parameter use the sintaxis ``Ham.S=1/2``.
     
@@ -96,7 +96,7 @@ class JHval():
     weight: float
         Dummy variable by the moment
     Hstrain : array_like
-        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+        Full width at half maximum, in MHz, of a gaussian broadening that depends only on the orientation, along x, y and z of the molecular frame. For example, due to hyperfine couplings that are not resolved.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Dstrain : array_like or float
@@ -119,7 +119,7 @@ class JHval():
     D=Array([0, 0], dtype=int32), 
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 
-    lc=0.0, Hpp=Array([0.0, 0.0], dtype=float32), eta=0.5, weight=0.0,
+    lc=0.0, Hpp=Array([0.0, 0.0], dtype=float64), eta=0.5, weight=0.0,
     Hstrain=[0, 0, 0], gstrain=[0, 0, 0], Dstrain=[0, 0], Astrain=[0, 0, 0])
 
     '''
@@ -137,7 +137,7 @@ class JHval():
     Hpp: List=dcfield(default_factory=lambda:jxn.array([0.0,0.0]))
     eta: float=0.5
     weight: float=0.0
-    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    Hstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the broadening that depends on the orientation
     gstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
     Dstrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
     Astrain: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
@@ -272,7 +272,7 @@ def Jstart():
     Q=Array([0, 0, 0], dtype=int32), D=Array([0, 0], dtype=int32),
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0) 
+    Hpp=Array([0.0, 0.0], dtype=float64), eta=0.5, weight=0.0) 
     JEco(Freq=9.433, Points=4096, Temperature=295.15, 
     Fdirection=[0, 0, 1], Mwdirection=[1, 0, 0], Frange=[0, 1],
     Sampleframe=[0, 0, 0], Molframe=[0, 0, 0], gframe=[0, 0, 0],
@@ -740,7 +740,7 @@ def Jchaframe(Ham,Exp):
     Q=[0.5, 10.0, 0], D=Array([0, 0], dtype=int32), 
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0,
-    Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0)
+    Hpp=Array([0.0, 0.0], dtype=float64), eta=0.5, weight=0.0)
     JHval(S=0.5, g=Array([[ 2.1690652 ,  0.16222095,  0.20332736],
     [ 0.16222097,  2.7222438 , -0.09966913],
     [ 0.20332736, -0.09966913,  2.3750749 ]], dtype=float32),
@@ -750,7 +750,7 @@ def Jchaframe(Ham,Exp):
     [0., 0., 0.],[0., 0., 0.]], dtype=float32), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc=0.0, 
-    Hpp=Array([0, 1], dtype=int32), eta=0.5, weight=0.0)
+    Hpp=Array([0.0, 0.0], dtype=float64), eta=0.5, weight=0.0)
     '''
     Ham=JConvtarray(Ham)
     tA=Ham.A if jxn.ndim(Ham.A)==2 else jxn.eye(3)*Ham.A
@@ -1105,25 +1105,9 @@ def JMsmi(I,S,L=0):
     posl=jxn.linspace(L,-L,int(2*L+1))
     ll,sl,il=jxn.meshgrid(posl,poss,posi,indexing='ij')
     return sl.flatten(),il.flatten(),ll.flatten()
-#For the strain
-def JStrain(Ham,Exp,dim):
-    gst,gze,HM=Strainstart(Ham,Exp,dim)
-    if len(gst)+len(gze)==0 and not np.any(HM):
-        return None
-    return dict(gst=jxn.asarray(gst),gze=jxn.asarray(gze),HM=jxn.asarray(HM))
-    
-def JStrain2(Ham1,Exp1,dim1,Ham2,Exp2,dim2):
-    '''
-    Same as JStrain for two centres.
-    '''
-    gst1,gze1,HM1=Strainstart(Ham1,Exp1,dim1)
-    gst2,gze2,HM2=Strainstart(Ham2,Exp2,dim2)
-    if len(gst1)+len(gst2)+len(gze1)+len(gze2)==0 and not np.any(HM1+HM2):
-        return None
-    uno,dos,dim=np.eye(dim1),np.eye(dim2),dim1*dim2
-    gst=[np.kron(op,dos) for op in gst1]+[np.kron(uno,op) for op in gst2]
-    gze=[[np.kron(op,dos) for op in axes] for axes in gze1]+[[np.kron(uno,op) for op in axes] for axes in gze2]
-    return dict(gst=jxn.asarray(np.array(gst,dtype=complex).reshape(-1,dim,dim)),gze=jxn.asarray(np.array(gze,dtype=complex).reshape(-1,3,dim,dim)),HM=jxn.asarray(HM1+HM2))
+
+
+
 #For powder
 @jx.jit
 def JLorentzp(field,Int,rfield,Hpp):
@@ -1274,7 +1258,6 @@ def JVoigtp(sketch,dB,Hpp,widths=None):
     if widths is not None:
         F=jxn.sum(F*jxn.exp(-0.5*(jxn.asarray(widths)[:,None]*k)**2),axis=0)
     return jxn.fft.irfft(F*H,n=npad)[:n]/dB
-
 
 #Find energy values in function of field
 @partial(jx.jit, static_argnames=['hifi'])
@@ -1484,12 +1467,12 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
     mw : jax.np.array
         Unit vector of the microwave field B1 (single crystal). If None, B1 is averaged over the plane perpendicular to B0 (powder).
     gst : jax.np.array
-        Derivatives of the hamiltonian that do not depend on the field.
+        Derivatives of the hamiltonian that do not depend on the field, from Strainstart.
     gze : jax.np.array
-        Derivatives proportional to the field, already multiplied by the direction of the field.
-    MH : jax.np.array
-       Contribution of the hiperfine strain.
-       
+        Derivatives proportional to the field for a field along x, y and z, from Strainstart.
+    HM : jax.np.array
+        Contribution of Hstrain, from Strainstart.
+    
     Returns
     -------
     
@@ -1497,12 +1480,12 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
         List of the resonant fields of the system.
     ffint : jax.np.array 
         List of the intensity of the spectrum, evaluated in the resonant fields.
-    ffwid : jax.np.array 
-        List of the widhts related to each resonant field
     ntrans : jax.np.array
         Zero dimensional array with the number of possible transitions related to the resonant fields.
     labels : jxn.array
         Identity of each resonance: pair of levels, number of resonances of the pair and position among them. The empty places have the maximum integer.
+    ffwid : jax.np.array
+        Standard deviations in mT of the gaussian lines due to the strains.
     '''
     iidx,jidx=jxn.triu_indices(dim,k=1)
     npairs=iidx.shape[0]
@@ -1577,7 +1560,7 @@ def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=Fal
     eintensy=prob*gema*boltzm
     ffres=jxn.where(valid,rk,0.0)
     ffint=jxn.where(valid,eintensy,0.0)
-    #First order widths due to the strains
+    #First order widths due to the strains, as in Nresina
     ffwid=jxn.zeros(Ktra)
     if gst is not None:
         ndir=jxn.stack([nx,ny,nz])
@@ -1701,6 +1684,27 @@ def JCaltriangle(Bmin,dB,allres,allint,labels,hulk,weight,points):
         return carry+jxn.sum(bspc,axis=0),None
     estotal,_=jx.lax.scan(EWsize,jxn.zeros(points),(hulkbatch,validbatch))
     return estotal
+    
+def Strainrows(Exp):
+    '''
+    Standard deviations in mT of the sketches of JCaltrianglew. The same of the numpy functions, but until three times the field range, because in jax the number of rows can't depend on the parameters.
+    
+    Parameters
+    ----------
+    
+    Exp : Class
+        Container for the experimental conditions.
+        
+    Returns
+    -------
+    
+    widths : np.array
+        Standard deviations in mT, in increasing order and starting from zero.
+    '''
+    span=float(Exp.Frange[1]-Exp.Frange[0])
+    first=0.25*span/(Exp.Points-1)
+    rows=int(np.ceil(np.log(3.0*span/first)/np.log(1.1)))+1
+    return np.concatenate(([0.0],first*1.1**np.arange(rows)))
 
 @partial(jx.jit, static_argnames=['points'])
 def JCaltrianglew(widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight,points):
@@ -1777,29 +1781,30 @@ def JCaltrianglew(widths,Bmin,dB,allres,allint,allwid,labels,hulk,weight,points)
     estotal,_=jx.lax.scan(EWsize,jxn.zeros(rows*points),(hulkbatch,validbatch))
     return estotal.reshape(rows,points)
 
-ww1,ww2,ww3,tpoints=Meshtriangle()
-#Function for the \sigma related to JCaltriangles
-def Strainrows(Exp):
+def JStrain(Ham,Exp,dim):
     '''
-    Standard deviations in mT of the sketches of JCaltrianglew. The same of the numpy functions, but until three times the field range, because in jax the number of rows can't depend on the parameters.
-    
-    Parameters
-    ----------
-    
-    Exp : Class
-        Container for the experimental conditions.
-        
-    Returns
-    -------
-    
-    widths : np.array
-        Standard deviations in mT, in increasing order and starting from zero.
+    Derivatives of the hamiltonian for the strains, from Strainstart. Returns None if the system has no strain.
     '''
-    span=float(Exp.Frange[1]-Exp.Frange[0])
-    first=0.25*span/(Exp.Points-1)
-    rows=int(np.ceil(np.log(3.0*span/first)/np.log(1.1)))+1
-    return np.concatenate(([0.0],first*1.1**np.arange(rows)))
+    gst,gze,HM=Strainstart(Ham,Exp,dim)
+    if len(gst)+len(gze)==0 and not np.any(HM):
+        return None
+    return dict(gst=jxn.asarray(gst),gze=jxn.asarray(gze),HM=jxn.asarray(HM))
 
+def JStrain2(Ham1,Exp1,dim1,Ham2,Exp2,dim2):
+    '''
+    Same as JStrain for two centres, in the product space.
+    '''
+    gst1,gze1,HM1=Strainstart(Ham1,Exp1,dim1)
+    gst2,gze2,HM2=Strainstart(Ham2,Exp2,dim2)
+    if len(gst1)+len(gst2)+len(gze1)+len(gze2)==0 and not np.any(HM1+HM2):
+        return None
+    uno,dos,dim=np.eye(dim1),np.eye(dim2),dim1*dim2
+    gst=[np.kron(op,dos) for op in gst1]+[np.kron(uno,op) for op in gst2]
+    gze=[[np.kron(op,dos) for op in axes] for axes in gze1]+[[np.kron(uno,op) for op in axes] for axes in gze2]
+    return dict(gst=jxn.asarray(np.array(gst,dtype=complex).reshape(-1,dim,dim)),
+                gze=jxn.asarray(np.array(gze,dtype=complex).reshape(-1,3,dim,dim)),HM=jxn.asarray(HM1+HM2))
+
+ww1,ww2,ww3,tpoints=Meshtriangle()
 
 def JPowder(Hamer,Expe,Nucl='None',M=70,graph=True,ktra=None,ndev=None):
     '''
@@ -2393,9 +2398,8 @@ def Calresonant(Hamer,Expe,Nucl='None',diagram=False,hifi=False,ktra=None,info=F
         return Blist2,espectotal,h1,hzex,hzey,hzez,hmw,jx.lax.stop_gradient(ntrans)
     return Blist2,espectotal,h1,hzex,hzey,hzez,hmw
    
-   
 @jaxdatclass
-class Mjhval():
+class Mjhval(Checkname):
     '''
     Jax container class for the hamiltonial parameters of  two systems. Must be initialized with a variable like ``Ham``. For the nth-system, it can be change using ``Ham.SN=1/2``.
     
@@ -2442,7 +2446,7 @@ class Mjhval():
     X1_2 : array_like
         Electron-Electron interaction between spins 1 and 2.
     Hstrain : array_like
-        Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
+        Full width at half maximum, in MHz, of a gaussian broadening that depends only on the orientation, along x, y and z of the molecular frame. For example, due to hyperfine couplings that are not resolved.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
     Dstrain : array_like or float
@@ -2470,7 +2474,7 @@ class Mjhval():
     Bk2=[0, 0, 0, 0, 0], Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0],
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc1=0.0, lc2=0.0,
     A1_2=[200, 300, 200], A2_1=0.0, X1_2=[500, 1000, 500], 
-    Hpp=Array([0.0, 0.0], dtype=float32), eta=0.5, weight=0.0,
+    Hpp=Array([0.0, 0.0], dtype=float64), eta=0.5, weight=0.0,
     Hstrain1=[0, 0, 0], gstrain1=[0, 0, 0], Dstrain1=[0, 0],
     Astrain1=[0, 0, 0],Hstrain2=[0, 0, 0], gstrain2=[0, 0, 0],
     Dstrain2=[0, 0], Astrain2=[0, 0, 0])
@@ -2500,11 +2504,11 @@ class Mjhval():
     Hpp: List=dcfield(default_factory=lambda:jxn.array([0.0,0.0]))
     eta: float=0.5
     weight: float=0.0
-    Hstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    Hstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the broadening that depends on the orientation
     gstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
     Dstrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
     Astrain1: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
-    Hstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine strain
+    Hstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the broadening that depends on the orientation
     gstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the g values
     Dstrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0])     # FWHM of D and E
     Astrain2: Union[List[float],float]=dcfield(default_factory=lambda:[0,0,0])   # FWHM of the hyperfine constants
@@ -2657,7 +2661,7 @@ def Jmstart():
     D2=Array([0, 0], dtype=int32), Bk2=[0, 0, 0, 0, 0], 
     Bk4=[0, 0, 0, 0, 0, 0, 0, 0, 0], 
     Bk6=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lc1=0.0, lc2=0.0,
-    A1_2=0.0, A2_1=0.0, X1_2=0.0, Hpp=Array([0, 1], dtype=int32),
+    A1_2=0.0, A2_1=0.0, X1_2=0.0, Hpp=Array([0.0, 0.0], dtype=float64),
     eta=0.5, weight=0.0) 
     JEmco(Freq=9.433, Points=4096, Temperature=295.15, 
     Fdirection=[0, 0, 1], Mwdirection=[1, 0, 0], Frange=[0, 1],
@@ -3056,7 +3060,6 @@ def Jevoigt(rfields,inten,Blist,Hpp,widths=None):
     return jxn.fft.irfft(S*fvoigt,n=npad)[:n]/dB
 
 
-
 def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
     '''
     Determinates the spectrum for a two paramagnetic centers monocristal system. Follows the same logic from the function Jresonant, but adapted to the two centers system.
@@ -3119,6 +3122,8 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
     Ham2=JHval()
     Ham1.S,Ham1.g,Ham1.I,Ham1.L,Ham1.A,Ham1.Q,Ham1.D,Ham1.Bk2,Ham1.Bk4,Ham1.Bk6,Ham1.lc,Ham1.Hpp,Ham1.eta=maham.S1,maham.g1,maham.I1,maham.L1,maham.A1,maham.Q1,maham.D1,maham.Bk2,maham.Bk4,maham.Bk6,maham.lc1,maham.Hpp,maham.eta
     Ham2.S,Ham2.g,Ham2.I,Ham2.L,Ham2.A,Ham2.Q,Ham2.D,Ham2.lc,Ham2.Hpp,Ham2.eta=maham.S2,maham.g2,maham.I2,maham.L2,maham.A2,maham.Q2,maham.D2,maham.lc2,maham.Hpp,maham.eta
+    Ham1.Hstrain,Ham1.gstrain,Ham1.Dstrain,Ham1.Astrain=maham.Hstrain1,maham.gstrain1,maham.Dstrain1,maham.Astrain1
+    Ham2.Hstrain,Ham2.gstrain,Ham2.Dstrain,Ham2.Astrain=maham.Hstrain2,maham.gstrain2,maham.Dstrain2,maham.Astrain2
     Exp1=JEco()
     Exp2=JEco()
     Exp1.Freq,Exp1.Points,Exp1.Temperature,Exp1.Fdirection,Exp1.Mwdirection,Exp1.Frange,Exp1.Sampleframe,Exp1.Molframe,Exp1.gframe,Exp1.Aframe,Exp1.Dframe,Exp1.Qframe=Expe.Freq,Expe.Points,Expe.Temperature,Expe.Fdirection,Expe.Mwdirection,Expe.Frange,Expe.Sampleframe1,Expe.Molframe1,Expe.gframe1,Expe.Aframe1,Expe.Dframe1,Expe.Qframe1
@@ -3247,10 +3252,11 @@ def Jcalmusic(maham,Expe,Nucl1='None',Nucl2='None',hifi=False):
         hze=nx*hzex+ny*hzey+nz*hzez
         Blist1=jxn.linspace(frange0,Exp1.Frange[1],500)
         Elist,Vlist,h2=JPadaptarray(Blist1,h1,hzex,hzey,hzez,nx,ny,nz,hifi)
-        resfield,intensy,_,_=JNresina(Blist1,Elist,Vlist,dim,Exp1.Freq,stodx,stody,stodz,nx,ny,nz,
-                                    Exp1.Temperature,Ham1.Hpp,h2,hifi=hifi,mw=mdir)
+        strain=JStrain2(Ham1,Exp1,dim1,Ham2,Exp2,dim2) or {}
+        resfield,intensy,_,_,widths=JNresina(Blist1,Elist,Vlist,dim,Exp1.Freq,stodx,stody,stodz,nx,ny,nz,
+                                    Exp1.Temperature,Ham1.Hpp,h2,hifi=hifi,mw=mdir,**strain)
         fielde=jxn.linspace(Exp1.Frange[0],Exp1.Frange[1],Exp1.Points)
-        specs=Jevoigt(resfield,intensy,fielde,Ham1.Hpp)
+        specs=Jevoigt(resfield,intensy,fielde,Ham1.Hpp,widths)
     return fielde,specs
  
 def Showparam(param,Vary):
@@ -3777,7 +3783,8 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
               param['Qy']=safelog(Ham.Q[1],Vara.Q[2],Vara.Q[3])
               param['Qz']=safelog(Ham.Q[2],Vara.Q[4],Vara.Q[5])
           if jxn.any(Vara.Hpp):
-              param['Hpp1']=safelog(Ham.Hpp[0],Vara.Hpp[0],Vara.Hpp[1])
+              #The derivative with respect to the gaussian width is zero in Hppg=0, so the fit can't start there
+              param['Hpp1']=jxn.maximum(safelog(Ham.Hpp[0],Vara.Hpp[0],Vara.Hpp[1]),0.05)
               param['Hpp2']=safelog(Ham.Hpp[1],Vara.Hpp[2],Vara.Hpp[3])
           return param
       param=initpara(Ham,Vary)
@@ -3938,7 +3945,8 @@ def Briggs(Hamer,Exp,Vary,expr,maximal=2000,eps=1e-11,mode='p',M=70,gtoler=1e-5,
               param['Qy2']=safelog(Ham.Q2[1],Vara.Q2[2],Vara.Q2[3])
               param['Qz2']=safelog(Ham.Q2[2],Vara.Q2[4],Vara.Q2[5])
           if jxn.any(Vara.Hpp):
-              param['Hpp1']=safelog(Ham.Hpp[0],Vara.Hpp[0],Vara.Hpp[1])
+              #The derivative with respect to the gaussian width is zero in Hppg=0, so the fit can't start there
+              param['Hpp1']=jxn.maximum(safelog(Ham.Hpp[0],Vara.Hpp[0],Vara.Hpp[1]),0.05)
               param['Hpp2']=safelog(Ham.Hpp[1],Vara.Hpp[2],Vara.Hpp[3])
           return param
       param=initpara2(Ham,Vary)

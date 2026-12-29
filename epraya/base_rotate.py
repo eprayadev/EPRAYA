@@ -657,6 +657,7 @@ def Spectre(Hamer,Expe,Mcolor=True,phi=0,orient='Z'):
        :alt: Plot of the Spectre function
        :align: center
     '''
+    Checkwidth(Hamer)
     iwas,jwas,kwas,weight,hulk=Delaunay(Expe,Ham=Hamer)
     Ham=deepcopy(Hamer)
     Exp=deepcopy(Expe)
