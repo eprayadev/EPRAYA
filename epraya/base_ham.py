@@ -68,7 +68,30 @@ class Checkname:
                     raise AttributeError(f"'{name}' is not a parameter of the hamiltonian. Did you mean '{right}'?")
         super().__setattr__(name,value)
 
+#FUnction in case the user forgot to put a Hpp or strain.
+def Checkwidth(Ham):
+    '''
+    Warns if Hpp and all the strains are zero. The lines of that spectrum have no width, so its shape only depends on the number of points.
+    
+    Parameters
+    ----------
 
+   
+    Ham : Class
+        Container for the hamiltonian parameters of the system, of one or several centres, for the numpy or the jax functions.
+    '''
+    centres=getattr(Ham,"Mulham",[Ham])
+    given=[centres[0].Hpp]
+    for centre in centres:
+        given+=[getattr(centre,name+k,0) for name in ("Hstrain","gstrain","Dstrain","Astrain") for k in ("","1","2")]
+    try:
+        given=any(np.any(np.asarray(val,dtype=float)) for val in given)
+    except TypeError:
+        #Values traced by jax inside a fit
+        return
+    if not given:
+        warnings.warn("Hpp and the strains are zero, so the lines have no width and the spectrum is not reliable. Give a value to Hpp or to a strain.",stacklevel=3)
+        
 @dataclass
 class Hval(Checkname):
     '''
