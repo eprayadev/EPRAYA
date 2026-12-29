@@ -56,9 +56,21 @@ def is_notebook():
     except NameError:                             
         return False
 
+#For spelilng mistakes        
+class Checkname:
+    '''
+    Base of the containers of the hamiltonian. A parameter written with other capital letters, like gStrain, gives an error instead of being ignored.
+    '''
+    def __setattr__(self,name,value):
+        if name not in self.__dataclass_fields__:
+            for right in self.__dataclass_fields__:
+                if right.lower()==name.lower():
+                    raise AttributeError(f"'{name}' is not a parameter of the hamiltonian. Did you mean '{right}'?")
+        super().__setattr__(name,value)
+
 
 @dataclass
-class Hval:
+class Hval(Checkname):
     '''
     Container class for hamiltonial's parameters. Must be initialized with a variable like ``Ham``. To change one parameter use the sintaxis ``Ham.S=1/2``.
     
