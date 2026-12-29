@@ -2421,7 +2421,7 @@ def LSquare2(Ham1,Expe,Vary,exper,maximal=1000,mode='p',Mr=70):
     eps=1e-6
     pointx=np.clip(pointx,lowfron+eps,hifron-eps)
     try:
-        res=leasts(fun=Residuals,args=(Ham1,Expe,exper,Vary,funcname,Mr),x0=pointx,bounds=frontier,method='trf',max_nfev=maximal,verbose=2,diff_step=1e-3,xtol=1e-14,ftol=1e-14,gtol=1e-14)
+        res=leasts(fun=Residuals2,args=(Ham1,Expe,exper,Vary,funcname,Mr),x0=pointx,bounds=frontier,method='trf',max_nfev=maximal,verbose=2,diff_step=1e-3,xtol=1e-14,ftol=1e-14,gtol=1e-14)
         bestone=res.x
         cost=res.cost
         success,message,iterations,J=res.success,res.message,res.nfev,res.jac       
