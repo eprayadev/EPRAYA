@@ -1442,7 +1442,7 @@ def JBoltfactor(Eghz,di,dj,Temp):
     return jxn.where(Temp<=0.0,1.0,jxn.abs(popui-popuj))
 
 @partial(jx.jit,static_argnames=['dim','hifi','ktra'])
-def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=False,ktra=None,mw=None,,gst=None,gze=None,HM=None):
+def JNresina(Blist,Elist,Vlist,dim,Freq,isx,isy,isz,nx,ny,nz,Tem,Hpp,h2,hifi=False,ktra=None,mw=None,gst=None,gze=None,HM=None):
     '''
     Determinates the resonant fields and intensities of the spectrum using the expression for the first order perturbation limit. The intensity is calculated as the product of the transition rate (probability of transition), the Boltzmann factor (Boltzmann distribution) and a frecuency to field conversion factor. 
     
