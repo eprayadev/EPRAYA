@@ -56,6 +56,8 @@ Auxiliary functions
    Pauli
    chaframe
    Strainstart
+   Checkwidth
+   Checkname
    Strainwidth
    Rotationmat
    Rotmatrix
@@ -79,6 +81,10 @@ Auxiliary functions
      - Calculates the Pauli matrices for the spin system.
    * - :doc:`epraya.chaframe <chaframe>`
      - Rotates the hamiltonian parameters to the right reference frame using the Euler angles.    
+   * - :doc:`epraya.Checkname <Checkname>`
+     - Gives an error if a parameter is written with other capital letters.
+   * - :doc:`epraya.Checkwidth <Checkwidth>`
+     - Warns if the lines of the spectrum have no width.
    * - :doc:`epraya.Strainstart <Strainstart>`
      - Derivatives of the hamiltonian with respect to the strained parameters.
    * - :doc:`epraya.Strainwidth <Strainwidth>`

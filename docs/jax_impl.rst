@@ -111,6 +111,10 @@ Intensity and resonant fields functions
    JNresina
    JBoltfactor
    JCaltriangle
+   JCaltrianglew
+   Strainrows
+   JStrain
+   JStrain2
    Meshtriangle
 
 .. list-table::
@@ -133,6 +137,14 @@ Intensity and resonant fields functions
      - Determinates the resonant fields and intensities of the spectrum using the expression for the first order perturbation limit. 
    * - :doc:`epraya.JBoltfactor <JBoltfactor>`
      - Calculates the Boltzmann distribution for the intensity, using states *di* and *dj* and their related energies.
+   * - :doc:`epraya.JCaltrianglew <JCaltrianglew>`
+     - Same calculation of JCaltriangle with a width for each resonance, for the strains.
+   * - :doc:`epraya.Strainrows <Strainrows>`
+     - Widths of the sketches of JCaltrianglew.
+   * - :doc:`epraya.JStrain <JStrain>`
+     - Derivatives of the hamiltonian for the strains.
+   * - :doc:`epraya.JStrain2 <JStrain2>`
+     - Derivatives of the hamiltonian for the strains of two centres.
    * - :doc:`epraya.JCaltriangle <JCaltriangle>`
      - Creates a sketch spectrum using a barycentral mesh of triangles to calculate the contribution of the resonant fields and their intensities in the final spectrum.
    * - :doc:`epraya.Meshtriangle <Meshtriangle>`

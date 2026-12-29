@@ -52,7 +52,7 @@ After starting the process and finding the values that correspond to the experim
 Distributions of parameters (strain)
 ------------------------------------
 
-In a real sample the parameters change a little from one center to another, and the lines get a width that depends on the orientation and on the transition. This is described with ``gstrain``, ``Dstrain`` (D and E, in MHz) and ``Astrain`` (in MHz), that are the full widths at half maximum of independent gaussian distributions around the values of the container. The width of ``Hpp`` is added to them:
+In a real sample the parameters change a little from one center to another, and the lines get a width that depends on the orientation and on the transition. This is described with ``gstrain``, ``Dstrain`` (D and E, in MHz) and ``Astrain`` (in MHz), that are the full widths at half maximum of independent gaussian distributions around the values of the container. They correspond to ``gStrain``, ``DStrain`` and ``AStrain`` of EasySpin, but are written with the first letter of strain in lowercase; the names of EasySpin give an error. The width of ``Hpp``, that is zero by default, is added to them. If ``Hpp`` and all the strains are zero the lines have no width, and EPRAYA gives a warning:
 
 >>> Ham, Exp, Vary = epr.Start()
 >>> Ham.S = 1
@@ -66,7 +66,7 @@ In a real sample the parameters change a little from one center to another, and 
 
 ``Hstrain`` is the full width at half maximum, in MHz, of a gaussian broadening that depends only on the orientation, for example due to hyperfine couplings that are not resolved. Its axes are those of the molecule. In coupled systems the contributions of the centers are added in quadrature, so a broadening of the whole system is given in only one of them.
 
-The number of values in ``gstrain`` and ``Astrain`` is the number of independent distributions: three for x, y and z, two for the perpendicular and parallel values, and one for the whole tensor. The calculation is of first order, so the distributions must be narrow compared with the changes in the levels: near an anticrossing, or for a transition that doesn't change with the parameter at first order, it is better to average several simulations. The field range must include the lines, since the resonances outside of it are not calculated. The strains work in :doc:`Powder`, :doc:`Eresonant`, :doc:`Mulpol`, :doc:`Music` and :doc:`Spectre`, and the fitting functions of NumPy keep them fixed. They are not available in the JAX functions.
+The number of values in ``gstrain`` and ``Astrain`` is the number of independent distributions: three for x, y and z, two for the perpendicular and parallel values, and one for the whole tensor. The calculation is of first order, so the distributions must be narrow compared with the changes in the levels: near an anticrossing, or for a transition that doesn't change with the parameter at first order, it is better to average several simulations. The field range must include the lines, since the resonances outside of it are not calculated. The strains work in :doc:`Powder`, :doc:`Eresonant`, :doc:`Mulpol`, :doc:`Music` and :doc:`Spectre`, and in :doc:`JPowder`, :doc:`Jresonant`, :doc:`JMulpol` and :doc:`JMusic`. The fitting functions keep them fixed.
 
 The JAX alternative
 -------------------
