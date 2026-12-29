@@ -94,7 +94,7 @@ class Hval:
         Dummy variable by the moment
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
-    Hstrain:
+    Hstrain : array_like
         Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
@@ -178,7 +178,7 @@ class Multham:
         Dummy variable by the moment
     Nucl : string
         Isotope of the sample. Can be the quantum number and the element or only the element ('55Mn' or 'Mn') 
-    Hstrain:
+    Hstrain : array_like
         Full width at half maximum of the gaussian distributions of the hyperfine strain in MHz.
     gstrain : array_like or float
         Full width at half maximum of the gaussian distribution of the g values, in the axes of g. Three values are three independent distributions, two are the perpendicular and parallel ones and one value changes g as a whole.
